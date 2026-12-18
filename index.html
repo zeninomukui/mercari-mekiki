@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>個人用メルカリせどり目利きカメラ</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html5-qrcode CDN for JAN/Barcode Scanning -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        appBg: '#F1F5F9',
+                        cardBg: '#FFFFFF',
+                        goGreen: '#16A34A',
+                        pendingYellow: '#D97706',
+                        passRed: '#DC2626'
+                    },
+                    fontFamily: {
+                        sans: ['"Inter"', '"Hiragino Sans"', '"Hiragino Kaku Gothic ProN"', '"BIZ UDPGothic"', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for light theme */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1F5F9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94A3B8;
+        }
+        /* Hide number input spinners for cleaner mobile look */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        body {
+            background-color: #F1F5F9;
+            color: #0F172A;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Scanner viewfinder styling */
+        #qr-reader {
+            width: 100%;
+            border: none !important;
+            background: #000;
+            border-radius: 0.75rem;
+            overflow: hidden;
+        }
+        #qr-reader video {
+            width: 100% !important;
+            height: auto !important;
+            object-fit: cover;
+            border-radius: 0.75rem;
+        }
+    </style>
+</head>
+<body class="bg-appBg text-slate-900 min-h-screen antialiased pb-12">
+
+    <!-- Toast Notification Container (No native alert/confirm) -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300 opacity-0 pointer-events-none w-[90%] max-w-sm">
+        <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center justify-center gap-2 text-sm font-bold">
+            <span id="toast-icon">ℹ️</span>
+            <span id="toast-msg">通知メッセージ</span>
+        </div>
+    </div>
+
+    <!-- Custom Confirm Modal -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div class="bg-cardBg border border-slate-200 rounded-2xl p-5 w-full max-w-xs shadow-2xl">
+            <h3 id="confirm-title" class="text-base font-bold text-slate-900 mb-2">確認</h3>
+            <p id="confirm-text" class="text-sm text-slate-600 mb-5">実行してもよろしいですか？</p>
+            <div class="flex gap-3">
+                <button id="confirm-cancel-btn" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">
+                    キャンセル
+                </button>
+                <button id="confirm-ok-btn" class="flex-1 py-2.5 px-4 rounded-xl bg-passRed hover:bg-red-700 text-white font-bold text-sm transition">
+                    削除する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Camera JAN Scanner Modal -->
+    <div id="scanner-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-3">
+        <div class="bg-cardBg border border-slate-200 rounded-2xl p-4 w-full max-w-md shadow-2xl space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-black text-slate-900 flex items-center gap-2">
+                    <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    JANコードをスキャン中
+                </h3>
+                <button id="close-scanner-btn" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
+                    閉じる
+                </button>
+            </div>
+
+            <!-- Viewfinder Container -->
+            <div class="relative rounded-xl overflow-hidden bg-black min-h-[220px] flex items-center justify-center border border-slate-300">
+                <div id="qr-reader" class="w-full"></div>
+                <!-- Guide Frame Overlay -->
+                <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div class="w-[80%] max-w-[260px] h-[110px] border-2 border-emerald-400 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.4)] relative">
+                        <div class="absolute top-1/2 left-2 right-2 h-0.5 bg-emerald-400/80 -translate-y-1/2"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Error Message Area -->
+            <div id="scanner-error" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs font-bold p-3 rounded-xl leading-relaxed space-y-2.5">
+                <p id="scanner-error-text"></p>
+                <button id="retry-scanner-btn" class="w-full py-2.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition flex items-center justify-center gap-1.5">
+                    <span>📷</span>
+                    カメラを起動
+                </button>
+            </div>
+
+            <p class="text-[11px] text-slate-500 text-center">
+                商品のバーコード（JAN / EAN-13・EAN-8）を緑の枠内に合わせてください
+            </p>
+
+            <!-- Scanner Controls -->
+            <div class="flex gap-2">
+                <button id="toggle-torch-btn" class="hidden flex-1 py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm items-center justify-center gap-1.5 transition">
+                    <span>🔦</span>
+                    <span id="torch-label">ライト ON</span>
+                </button>
+                <button id="stop-scanner-btn" class="flex-1 py-3 px-4 rounded-xl bg-passRed hover:bg-red-700 text-white font-black text-sm transition">
+                    スキャン停止 / 閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container: Optimized for narrow split-screen (Z Fold) and iPad -->
+    <div class="max-w-xl mx-auto px-3 sm:px-4 pt-3 space-y-4">
+
+        <!-- Header -->
+        <header class="flex items-center justify-between bg-slate-900 text-white rounded-2xl px-4 py-3 shadow-md">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-white shrink-0 shadow-inner">
+                    <!-- Inline SVG Camera/Scan Icon -->
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10M12 7v10"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">個人用メルカリせどり目利きカメラ</h1>
+                    <p class="text-[11px] text-slate-400 leading-tight mt-0.5">分割画面・iPad対応 / 即時利益判定ツール</p>
+                </div>
+            </div>
+            <button id="reset-all-inputs-btn" title="入力をリセット" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+            </button>
+        </header>
+
+        <!-- Feature 1: JAN Code & Product Search Helper -->
+        <section class="bg-cardBg border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <span class="inline-block w-2 h-2 rounded-full bg-sky-500"></span>
+                    1. JANコード・商品名リサーチ
+                </h2>
+                <span class="text-[11px] text-slate-400">カメラスキャン / 手入力</span>
+            </div>
+
+            <!-- Prominent Camera JAN Scan Button -->
+            <button id="open-scanner-btn" class="w-full py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-black text-base shadow-md flex items-center justify-center gap-2 transition">
+                <span class="text-lg leading-none">📷</span>
+                カメラでJAN読み取り
+            </button>
+
+            <div class="space-y-1.5 px-1">
+                <label for="auto-open-mercari" class="flex items-center gap-2 text-xs text-slate-600 font-semibold cursor-pointer select-none">
+                    <input id="auto-open-mercari" type="checkbox" class="w-4 h-4 rounded accent-rose-600 bg-white border-slate-300">
+                    スキャン後にすぐメルカリで相場を開く
+                </label>
+            </div>
+
+            <div class="relative flex items-center gap-2">
+                <input
+                    id="product-input"
+                    type="text"
+                    placeholder="JANコード または 商品名を入力..."
+                    class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 rounded-xl px-3.5 py-3 text-base text-slate-900 placeholder-slate-400 outline-none transition pr-20"
+                />
+                <!-- Clear & Copy Buttons inside right side -->
+                <div class="absolute right-2 flex items-center gap-1">
+                    <button id="clear-input-btn" title="クリア" class="p-2 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-200 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                    <button id="copy-input-btn" title="コピー" class="p-2 rounded-lg text-slate-400 hover:text-sky-600 hover:bg-slate-200 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- One-touch Search Buttons -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button id="search-google-btn" class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.98] text-white font-bold text-sm shadow-sm transition">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+                    </svg>
+                    Googleで商品名を検索
+                </button>
+                <button id="search-mercari-btn" class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white font-bold text-sm shadow-sm transition">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+                    </svg>
+                    メルカリ売切 (SOLD) を見る
+                </button>
+            </div>
+            <!-- Compact Sub Search Button: Amazon -->
+            <button id="search-amazon-btn" class="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-700 border border-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <span>📦</span>
+                Amazonで新品定価・相場を見る
+            </button>
+        </section>
+
+        <!-- Feature 2: Real-time Profit & Judgment Calculator -->
+        <section class="bg-cardBg border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <span class="inline-block w-2 h-2 rounded-full bg-goGreen"></span>
+                    2. 利益計算 &amp; 目利き判定
+                </h2>
+                <button id="toggle-criteria-btn" class="text-[11px] font-bold text-sky-600 hover:underline">
+                    判定基準を変更
+                </button>
+            </div>
+
+            <!-- Collapsible Judgment Criteria Settings -->
+            <div id="criteria-panel" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
+                <p class="text-slate-600 font-bold">自動判定のしきい値設定（自動保存）</p>
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-slate-500 mb-1">GO利益 (円以上)</label>
+                        <input id="crit-go-profit" type="number" inputmode="numeric" value="1000" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-slate-900 font-bold outline-none focus:border-goGreen">
+                    </div>
+                    <div>
+                        <label class="block text-slate-500 mb-1">GO利益率 (%以上)</label>
+                        <input id="crit-go-margin" type="number" inputmode="decimal" value="20" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-slate-900 font-bold outline-none focus:border-goGreen">
+                    </div>
+                    <div>
+                        <label class="block text-slate-500 mb-1">保留利益 (円以上)</label>
+                        <input id="crit-pending-profit" type="number" inputmode="numeric" value="500" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-slate-900 font-bold outline-none focus:border-pendingYellow">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Primary Price Inputs -->
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label for="buy-price" class="block text-xs font-bold text-slate-700 mb-1.5">仕入れ値 (円)</label>
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">¥</span>
+                        <input
+                            id="buy-price"
+                            type="number"
+                            inputmode="numeric"
+                            placeholder="0"
+                            class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 rounded-xl pl-7 pr-3 py-3 text-lg font-extrabold text-slate-900 placeholder-slate-400 outline-none transition"
+                        />
+                    </div>
+                </div>
+                <div>
+                    <label for="sell-price" class="block text-xs font-bold text-slate-700 mb-1.5">想定売り値 (円)</label>
+                    <div class="relative">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">¥</span>
+                        <input
+                            id="sell-price"
+                            type="number"
+                            inputmode="numeric"
+                            placeholder="0"
+                            class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 rounded-xl pl-7 pr-3 py-3 text-lg font-extrabold text-slate-900 placeholder-slate-400 outline-none transition"
+                        />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Tax / Discount Calculator Buttons for Buy Price -->
+            <div class="grid grid-cols-4 gap-1.5">
+                <button type="button" data-buy-mult="1.1" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-200 text-xs font-bold transition">税込10%</button>
+                <button type="button" data-buy-mult="0.8" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 text-xs font-bold transition">20%引</button>
+                <button type="button" data-buy-mult="0.7" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 text-xs font-bold transition">30%引</button>
+                <button type="button" data-buy-mult="0.5" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 border border-rose-200 text-xs font-bold transition">半額</button>
+            </div>
+
+            <!-- Fee Rate & Shipping Inputs -->
+            <div class="grid grid-cols-12 gap-2.5">
+                <div class="col-span-4">
+                    <label for="fee-rate" class="block text-xs font-bold text-slate-700 mb-1.5">手数料率</label>
+                    <div class="relative">
+                        <input
+                            id="fee-rate"
+                            type="number"
+                            inputmode="decimal"
+                            value="10"
+                            min="0"
+                            max="100"
+                            class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 outline-none pr-7"
+                        />
+                        <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">%</span>
+                    </div>
+                </div>
+                <div class="col-span-8">
+                    <label for="shipping-preset" class="block text-xs font-bold text-slate-700 mb-1.5">送料 (プリセット / カスタム)</label>
+                    <div class="flex gap-2">
+                        <select id="shipping-preset" class="flex-1 bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-2.5 py-2.5 text-sm font-bold text-slate-900 outline-none">
+                            <option value="210">ネコポス ¥210</option>
+                            <option value="215">ゆうパケットポスト ¥215</option>
+                            <option value="450">宅急便コンパクト ¥450</option>
+                            <option value="750">宅急便60 ¥750</option>
+                            <option value="850">宅急便80 ¥850</option>
+                            <option value="1050">宅急便100 ¥1,050</option>
+                            <option value="custom">手入力</option>
+                        </select>
+                        <input
+                            id="shipping-cost"
+                            type="number"
+                            inputmode="numeric"
+                            value="210"
+                            class="w-20 bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-2 py-2.5 text-sm font-bold text-slate-900 text-right outline-none"
+                        />
+                    </div>
+                </div>
+            </div>
+
+            <!-- Packing Cost & Price-Drop Buffer -->
+            <div class="grid grid-cols-12 gap-2.5">
+                <div class="col-span-4">
+                    <label for="packing-cost" class="block text-xs font-bold text-slate-700 mb-1.5">梱包資材費</label>
+                    <div class="relative">
+                        <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">¥</span>
+                        <input
+                            id="packing-cost"
+                            type="number"
+                            inputmode="numeric"
+                            value="50"
+                            min="0"
+                            class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl pl-6 pr-2.5 py-2.5 text-sm font-bold text-slate-900 outline-none"
+                        />
+                    </div>
+                </div>
+                <div class="col-span-8">
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">値下げバッファ（想定売値から差引）</label>
+                    <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200" id="buffer-buttons">
+                        <button type="button" data-buffer="0" class="buffer-btn py-1.5 rounded-lg text-xs font-bold text-slate-600 transition">0%</button>
+                        <button type="button" data-buffer="5" class="buffer-btn py-1.5 rounded-lg text-xs font-bold text-slate-600 transition">5%</button>
+                        <button type="button" data-buffer="10" class="buffer-btn py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition">10%</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Prominent Judgment Badge & Metrics -->
+            <div id="judgment-card" class="rounded-2xl border-2 border-slate-200 bg-slate-50 p-4 transition-all duration-200">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <div>
+                        <span class="text-xs font-bold text-slate-500">判定結果</span>
+                        <p id="applied-sell-note" class="text-[11px] text-slate-400 font-semibold mt-0.5">バッファ適用後売値: ¥0</p>
+                    </div>
+                    <span id="judgment-badge" class="px-4 py-1.5 rounded-full text-sm font-black tracking-wide bg-slate-200 text-slate-700 shadow-sm">
+                        金額を入力
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="bg-white rounded-xl py-2.5 px-1.5 border border-slate-200">
+                        <p class="text-[11px] text-slate-500 font-semibold">手数料</p>
+                        <p id="calc-fee" class="text-sm sm:text-base font-extrabold text-slate-800 mt-0.5">¥0</p>
+                    </div>
+                    <div class="bg-white rounded-xl py-2.5 px-1.5 border border-slate-200">
+                        <p class="text-[11px] text-slate-500 font-semibold">手残り (利益)</p>
+                        <p id="calc-profit" class="text-base sm:text-lg font-black text-slate-900 mt-0.5">¥0</p>
+                    </div>
+                    <div class="bg-white rounded-xl py-2.5 px-1.5 border border-slate-200">
+                        <p class="text-[11px] text-slate-500 font-semibold">利益率</p>
+                        <p id="calc-margin" class="text-sm sm:text-base font-extrabold text-slate-800 mt-0.5">0.0%</p>
+                    </div>
+                </div>
+
+                <!-- Reverse-Calculation Target Lines -->
+                <div class="grid grid-cols-2 gap-2 mt-2.5">
+                    <div class="bg-white rounded-xl py-2 px-2.5 border border-slate-200 flex items-center justify-between gap-1">
+                        <span class="text-[10px] font-bold text-slate-500">損益分岐売値</span>
+                        <span id="calc-break-even" class="text-xs font-black text-slate-800">¥0</span>
+                    </div>
+                    <div class="bg-white rounded-xl py-2 px-2.5 border border-emerald-200 flex items-center justify-between gap-1">
+                        <span id="calc-go-target-label" class="text-[10px] font-bold text-emerald-700">+¥1,000売値</span>
+                        <span id="calc-go-target" class="text-xs font-black text-emerald-700">¥0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Store Name & Memo Inputs (For Kobutsusho CSV) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                    id="store-input"
+                    type="text"
+                    placeholder="仕入れ先・店舗名（例: イオン桂川）"
+                    class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-900 placeholder-slate-400 outline-none transition"
+                />
+                <input
+                    id="memo-input"
+                    type="text"
+                    placeholder="メモ（例: 箱潰れあり / 30%引）"
+                    class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-900 placeholder-slate-400 outline-none transition"
+                />
+            </div>
+
+            <!-- Save to History Button -->
+            <button id="add-history-btn" class="w-full py-3.5 px-4 rounded-xl bg-goGreen hover:bg-green-700 active:scale-[0.98] text-white font-black text-base shadow-sm flex items-center justify-center gap-2 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                </svg>
+                履歴に追加
+            </button>
+        </section>
+
+        <!-- Feature 3: Monthly Budget, Profit Goal & Kobutsusho CSV Export -->
+        <section class="bg-cardBg border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <span class="inline-block w-2 h-2 rounded-full bg-amber-500"></span>
+                    3. 利益目標・仕入れ予算 &amp; 台帳
+                </h2>
+            </div>
+
+            <!-- Monthly Purchase Budget Progress Bar (Subtracts purchased items) -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="text-slate-600 font-bold">今月の仕入れ予算 残り</span>
+                    <div class="flex items-center gap-1">
+                        <label for="monthly-budget-input" class="text-slate-500 font-semibold">上限:</label>
+                        <div class="relative">
+                            <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]">¥</span>
+                            <input id="monthly-budget-input" type="number" inputmode="numeric" value="100000" class="w-24 bg-white border border-slate-300 rounded-lg pl-5 pr-2 py-1 text-right font-bold text-slate-900 text-xs outline-none focus:border-sky-500">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-end justify-between">
+                    <div>
+                        <p id="budget-remaining-amount" class="text-xl font-black text-sky-600">¥100,000</p>
+                    </div>
+                    <div class="text-right">
+                        <p id="budget-used-amount" class="text-xs font-bold text-slate-600">使用済 ¥0</p>
+                        <p id="budget-percent" class="text-[11px] text-slate-400">消化率 0%</p>
+                    </div>
+                </div>
+                <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+                    <div id="budget-progress-bar" class="h-full bg-sky-500 transition-all duration-500 rounded-full" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Goal Progress Bar -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="text-slate-600 font-bold">仕入済 / 買い 合計見込み利益</span>
+                    <div class="flex items-center gap-1">
+                        <label for="daily-goal-input" class="text-slate-500 font-semibold">目標:</label>
+                        <div class="relative">
+                            <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]">¥</span>
+                            <input id="daily-goal-input" type="number" inputmode="numeric" value="10000" class="w-24 bg-white border border-slate-300 rounded-lg pl-5 pr-2 py-1 text-right font-bold text-slate-900 text-xs outline-none focus:border-amber-500">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-end justify-between">
+                    <div>
+                        <p id="goal-current-profit" class="text-xl font-black text-goGreen">¥0</p>
+                    </div>
+                    <div class="text-right">
+                        <p id="goal-percent" class="text-lg font-extrabold text-slate-900">0%</p>
+                        <p id="goal-remaining" class="text-[11px] text-slate-500">あと ¥10,000</p>
+                    </div>
+                </div>
+                <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+                    <div id="goal-progress-bar" class="h-full bg-goGreen transition-all duration-500 rounded-full" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- CSV Export & Clear History Actions -->
+            <div class="flex gap-2">
+                <button id="export-csv-btn" class="flex-1 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-extrabold text-sm shadow-sm flex items-center justify-center gap-2 transition">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    古物商台帳用CSVを出力
+                </button>
+                <button id="clear-history-btn" title="履歴を全削除" class="py-3 px-3.5 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-200 hover:border-red-300 text-slate-600 hover:text-red-600 text-xs font-bold transition shrink-0">
+                    全削除
+                </button>
+            </div>
+
+            <!-- Saved History List -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between text-xs text-slate-500 px-1">
+                    <span>保存したリサーチ履歴</span>
+                    <span id="history-count">0件</span>
+                </div>
+                <div id="history-list" class="space-y-2 max-h-96 overflow-y-auto pr-1">
+                    <!-- Rendered dynamically via JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="text-center text-[11px] text-slate-400 pt-2">
+            データはすべてお使いの端末（ブラウザ）に自動保存されます。
+        </footer>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // Storage Keys
+            const STORAGE_KEY_HISTORY = 'mercari_sedori_history_v1';
+            const STORAGE_KEY_SETTINGS = 'mercari_sedori_settings_v1';
+
+            // Default Settings
+            let settings = {
+                dailyGoal: 10000,
+                monthlyBudget: 100000,
+                goProfit: 1000,
+                goMargin: 20,
+                pendingProfit: 500,
+                feeRate: 10,
+                shippingPreset: '210',
+                shippingCost: 210,
+                packingCost: 50,
+                bufferRate: 10,
+                lastStore: '',
+                autoOpenMercari: false
+            };
+
+            let historyItems = [];
+            let pendingConfirmCallback = null;
+            let html5QrCode = null;
+            let isScanning = false;
+            let isTorchOn = false;
+
+            // DOM References
+            const openScannerBtn = document.getElementById('open-scanner-btn');
+            const scannerModal = document.getElementById('scanner-modal');
+            const closeScannerBtn = document.getElementById('close-scanner-btn');
+            const stopScannerBtn = document.getElementById('stop-scanner-btn');
+            const toggleTorchBtn = document.getElementById('toggle-torch-btn');
+            const torchLabel = document.getElementById('torch-label');
+            const scannerErrorEl = document.getElementById('scanner-error');
+            const scannerErrorTextEl = document.getElementById('scanner-error-text');
+            const retryScannerBtn = document.getElementById('retry-scanner-btn');
+            const autoOpenMercariCheckbox = document.getElementById('auto-open-mercari');
+
+            const productInput = document.getElementById('product-input');
+            const clearInputBtn = document.getElementById('clear-input-btn');
+            const copyInputBtn = document.getElementById('copy-input-btn');
+            const searchGoogleBtn = document.getElementById('search-google-btn');
+            const searchMercariBtn = document.getElementById('search-mercari-btn');
+            const searchAmazonBtn = document.getElementById('search-amazon-btn');
+            const resetAllInputsBtn = document.getElementById('reset-all-inputs-btn');
+
+            const buyPriceInput = document.getElementById('buy-price');
+            const sellPriceInput = document.getElementById('sell-price');
+            const feeRateInput = document.getElementById('fee-rate');
+            const shippingPresetSelect = document.getElementById('shipping-preset');
+            const shippingCostInput = document.getElementById('shipping-cost');
+            const packingCostInput = document.getElementById('packing-cost');
+            const bufferButtons = document.querySelectorAll('.buffer-btn');
+            const storeInput = document.getElementById('store-input');
+            const memoInput = document.getElementById('memo-input');
+
+            const toggleCriteriaBtn = document.getElementById('toggle-criteria-btn');
+            const criteriaPanel = document.getElementById('criteria-panel');
+            const critGoProfitInput = document.getElementById('crit-go-profit');
+            const critGoMarginInput = document.getElementById('crit-go-margin');
+            const critPendingProfitInput = document.getElementById('crit-pending-profit');
+
+            const judgmentCard = document.getElementById('judgment-card');
+            const judgmentBadge = document.getElementById('judgment-badge');
+            const appliedSellNoteEl = document.getElementById('applied-sell-note');
+            const calcFeeEl = document.getElementById('calc-fee');
+            const calcProfitEl = document.getElementById('calc-profit');
+            const calcMarginEl = document.getElementById('calc-margin');
+            const calcBreakEvenEl = document.getElementById('calc-break-even');
+            const calcGoTargetLabelEl = document.getElementById('calc-go-target-label');
+            const calcGoTargetEl = document.getElementById('calc-go-target');
+            const addHistoryBtn = document.getElementById('add-history-btn');
+
+            const monthlyBudgetInput = document.getElementById('monthly-budget-input');
+            const budgetRemainingAmountEl = document.getElementById('budget-remaining-amount');
+            const budgetUsedAmountEl = document.getElementById('budget-used-amount');
+            const budgetPercentEl = document.getElementById('budget-percent');
+            const budgetProgressBar = document.getElementById('budget-progress-bar');
+
+            const dailyGoalInput = document.getElementById('daily-goal-input');
+            const goalCurrentProfitEl = document.getElementById('goal-current-profit');
+            const goalPercentEl = document.getElementById('goal-percent');
+            const goalRemainingEl = document.getElementById('goal-remaining');
+            const goalProgressBar = document.getElementById('goal-progress-bar');
+
+            const exportCsvBtn = document.getElementById('export-csv-btn');
+            const clearHistoryBtn = document.getElementById('clear-history-btn');
+            const historyListEl = document.getElementById('history-list');
+            const historyCountEl = document.getElementById('history-count');
+
+            const toastEl = document.getElementById('toast');
+            const toastIconEl = document.getElementById('toast-icon');
+            const toastMsgEl = document.getElementById('toast-msg');
+
+            const confirmModal = document.getElementById('confirm-modal');
+            const confirmTitle = document.getElementById('confirm-title');
+            const confirmText = document.getElementById('confirm-text');
+            const confirmCancelBtn = document.getElementById('confirm-cancel-btn');
+            const confirmOkBtn = document.getElementById('confirm-ok-btn');
+
+            // Utility: Toast Notification
+            let toastTimer = null;
+            function showToast(message, icon = 'ℹ️') {
+                toastIconEl.textContent = icon;
+                toastMsgEl.textContent = message;
+                toastEl.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+                toastEl.classList.add('opacity-100');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    toastEl.classList.remove('opacity-100');
+                    toastEl.classList.add('opacity-0', 'pointer-events-none');
+                    setTimeout(() => toastEl.classList.add('hidden'), 300);
+                }, 2200);
+            }
+
+            // Utility: Custom Confirm Modal
+            function showConfirm(title, text, okLabel, onConfirm) {
+                confirmTitle.textContent = title;
+                confirmText.textContent = text;
+                confirmOkBtn.textContent = okLabel;
+                pendingConfirmCallback = onConfirm;
+                confirmModal.classList.remove('hidden');
+                confirmModal.classList.add('flex');
+            }
+
+            confirmCancelBtn.addEventListener('click', () => {
+                confirmModal.classList.add('hidden');
+                confirmModal.classList.remove('flex');
+                pendingConfirmCallback = null;
+            });
+
+            confirmOkBtn.addEventListener('click', () => {
+                confirmModal.classList.add('hidden');
+                confirmModal.classList.remove('flex');
+                if (typeof pendingConfirmCallback === 'function') {
+                    pendingConfirmCallback();
+                }
+                pendingConfirmCallback = null;
+            });
+
+            // Utility: Format Currency
+            function formatYen(num) {
+                const n = Math.round(Number(num) || 0);
+                const sign = n < 0 ? '-' : '';
+                return sign + '¥' + Math.abs(n).toLocaleString('ja-JP');
+            }
+
+            // Utility: Format Timestamp (YYYY/MM/DD HH:mm)
+            function formatDate(date) {
+                const pad = (v) => String(v).padStart(2, '0');
+                return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+            }
+
+            // Load Settings & History from localStorage
+            function loadState() {
+                try {
+                    const savedSettings = localStorage.getItem(STORAGE_KEY_SETTINGS);
+                    if (savedSettings) {
+                        settings = { ...settings, ...JSON.parse(savedSettings) };
+                    }
+                    const savedHistory = localStorage.getItem(STORAGE_KEY_HISTORY);
+                    if (savedHistory) {
+                        const parsed = JSON.parse(savedHistory);
+                        if (Array.isArray(parsed)) historyItems = parsed;
+                    }
+                } catch (e) {
+                    console.error('保存データの読み込みに失敗しました:', e);
+                }
+
+                // Apply settings to UI
+                monthlyBudgetInput.value = settings.monthlyBudget;
+                dailyGoalInput.value = settings.dailyGoal;
+                critGoProfitInput.value = settings.goProfit;
+                critGoMarginInput.value = settings.goMargin;
+                critPendingProfitInput.value = settings.pendingProfit;
+                feeRateInput.value = settings.feeRate;
+                shippingPresetSelect.value = settings.shippingPreset;
+                shippingCostInput.value = settings.shippingCost;
+                packingCostInput.value = settings.packingCost ?? 50;
+                storeInput.value = settings.lastStore || '';
+                updateBufferButtonsUI(settings.bufferRate ?? 10);
+                if (autoOpenMercariCheckbox) {
+                    autoOpenMercariCheckbox.checked = Boolean(settings.autoOpenMercari);
+                }
+            }
+
+            function updateBufferButtonsUI(activeRate) {
+                bufferButtons.forEach((btn) => {
+                    const isActive = Number(btn.getAttribute('data-buffer')) === Number(activeRate);
+                    if (isActive) {
+                        btn.className = 'buffer-btn py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition';
+                    } else {
+                        btn.className = 'buffer-btn py-1.5 rounded-lg text-xs font-bold text-slate-600 transition';
+                    }
+                });
+            }
+
+            function saveSettings() {
+                try {
+                    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+                } catch (e) {
+                    console.error('設定の保存に失敗しました:', e);
+                }
+            }
+
+            function saveHistory() {
+                try {
+                    localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(historyItems));
+                } catch (e) {
+                    console.error('履歴の保存に失敗しました:', e);
+                }
+            }
+
+            // Calculation Logic
+            function getCurrentCalculation() {
+                const buy = Number(buyPriceInput.value) || 0;
+                const sell = Number(sellPriceInput.value) || 0;
+                const feeRate = Number(feeRateInput.value);
+                const validFeeRate = Number.isFinite(feeRate) && feeRate >= 0 ? feeRate : 10;
+                const shipping = Number(shippingCostInput.value) || 0;
+                const packing = Number(packingCostInput.value) || 0;
+                const bufferRate = Number(settings.bufferRate) || 0;
+
+                const appliedSell = Math.floor(sell * (1 - bufferRate / 100));
+                const fee = Math.floor(appliedSell * (validFeeRate / 100));
+                const profit = appliedSell - buy - fee - shipping - packing;
+                const margin = appliedSell > 0 ? (profit / appliedSell) * 100 : 0;
+
+                // Reverse-calculation target selling prices (before buffer)
+                const keepRatio = 1 - validFeeRate / 100;
+                const baseCost = buy + shipping + packing;
+                const breakEven = keepRatio > 0 && baseCost > 0 ? Math.ceil(baseCost / keepRatio) : 0;
+                const targetProfitVal = Number(settings.goProfit) || 1000;
+                const goTarget = keepRatio > 0 && baseCost > 0 ? Math.ceil((baseCost + targetProfitVal) / keepRatio) : 0;
+
+                let judgmentKey = 'NONE';
+                let judgmentLabel = '金額を入力';
+
+                if (buy > 0 || sell > 0) {
+                    if (profit >= settings.goProfit && margin >= settings.goMargin) {
+                        judgmentKey = 'GO';
+                        judgmentLabel = '買い (GO)';
+                    } else if (profit >= settings.pendingProfit) {
+                        judgmentKey = 'PENDING';
+                        judgmentLabel = 'ペンディング';
+                    } else {
+                        judgmentKey = 'PASS';
+                        judgmentLabel = '見送り (PASS)';
+                    }
+                }
+
+                return {
+                    buy,
+                    sell,
+                    appliedSell,
+                    bufferRate,
+                    packing,
+                    feeRate: validFeeRate,
+                    fee,
+                    shipping,
+                    profit,
+                    margin,
+                    breakEven,
+                    goTarget,
+                    targetProfitVal,
+                    judgmentKey,
+                    judgmentLabel
+                };
+            }
+
+            function updateCalculatorUI() {
+                const calc = getCurrentCalculation();
+
+                appliedSellNoteEl.textContent = calc.bufferRate > 0
+                    ? `${calc.bufferRate}%値下げ後売値: ${formatYen(calc.appliedSell)}`
+                    : `値下げなし通常計算: ${formatYen(calc.appliedSell)}`;
+                calcFeeEl.textContent = formatYen(calc.fee);
+                calcProfitEl.textContent = formatYen(calc.profit);
+                calcMarginEl.textContent = `${calc.margin.toFixed(1)}%`;
+                calcBreakEvenEl.textContent = formatYen(calc.breakEven);
+                calcGoTargetLabelEl.textContent = `+${formatYen(calc.targetProfitVal)}売値`;
+                calcGoTargetEl.textContent = formatYen(calc.goTarget);
+
+                // Style updates based on judgment
+                if (calc.judgmentKey === 'GO') {
+                    judgmentCard.className = 'rounded-2xl border-2 border-emerald-500 bg-emerald-50 p-4 transition-all duration-200';
+                    judgmentBadge.className = 'px-4 py-1.5 rounded-full text-sm font-black tracking-wide bg-emerald-600 text-white shadow-sm';
+                    calcProfitEl.className = 'text-base sm:text-lg font-black text-emerald-700 mt-0.5';
+                } else if (calc.judgmentKey === 'PENDING') {
+                    judgmentCard.className = 'rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 transition-all duration-200';
+                    judgmentBadge.className = 'px-4 py-1.5 rounded-full text-sm font-black tracking-wide bg-amber-500 text-white shadow-sm';
+                    calcProfitEl.className = 'text-base sm:text-lg font-black text-amber-700 mt-0.5';
+                } else if (calc.judgmentKey === 'PASS') {
+                    judgmentCard.className = 'rounded-2xl border-2 border-red-400 bg-red-50 p-4 transition-all duration-200';
+                    judgmentBadge.className = 'px-4 py-1.5 rounded-full text-sm font-black tracking-wide bg-red-600 text-white shadow-sm';
+                    calcProfitEl.className = 'text-base sm:text-lg font-black text-red-600 mt-0.5';
+                } else {
+                    judgmentCard.className = 'rounded-2xl border-2 border-slate-200 bg-slate-50 p-4 transition-all duration-200';
+                    judgmentBadge.className = 'px-4 py-1.5 rounded-full text-sm font-black tracking-wide bg-slate-200 text-slate-700 shadow-sm';
+                    calcProfitEl.className = 'text-base sm:text-lg font-black text-slate-900 mt-0.5';
+                }
+                judgmentBadge.textContent = calc.judgmentLabel;
+            }
+
+            // Render Budget, Goal Progress & History List
+            function renderHistoryAndGoal() {
+                const budget = Math.max(1, Number(settings.monthlyBudget) || 100000);
+                // Sum purchase cost of items marked as purchased (仕入済)
+                const usedBudget = historyItems.reduce((sum, item) => {
+                    if (item.purchased) {
+                        return sum + (Number(item.buy) || 0);
+                    }
+                    return sum;
+                }, 0);
+                const budgetRemaining = budget - usedBudget;
+                const budgetUsedPct = Math.max(0, Math.min(100, (usedBudget / budget) * 100));
+
+                budgetRemainingAmountEl.textContent = formatYen(budgetRemaining);
+                budgetUsedAmountEl.textContent = `使用済 ${formatYen(usedBudget)}`;
+                budgetPercentEl.textContent = `消化率 ${Math.round((usedBudget / budget) * 100)}%`;
+                budgetProgressBar.style.width = `${budgetUsedPct}%`;
+
+                if (budgetRemaining < 0) {
+                    budgetRemainingAmountEl.className = 'text-xl font-black text-red-600';
+                    budgetProgressBar.className = 'h-full bg-red-500 transition-all duration-500 rounded-full';
+                } else if (budgetUsedPct >= 80) {
+                    budgetRemainingAmountEl.className = 'text-xl font-black text-amber-600';
+                    budgetProgressBar.className = 'h-full bg-amber-500 transition-all duration-500 rounded-full';
+                } else {
+                    budgetRemainingAmountEl.className = 'text-xl font-black text-sky-600';
+                    budgetProgressBar.className = 'h-full bg-sky-500 transition-all duration-500 rounded-full';
+                }
+
+                const goal = Math.max(1, Number(settings.dailyGoal) || 10000);
+                // Sum profits of items marked as purchased (仕入済) or judged GO
+                const activeProfit = historyItems.reduce((sum, item) => {
+                    if (item.purchased || item.judgmentKey === 'GO') {
+                        return sum + (Number(item.profit) || 0);
+                    }
+                    return sum;
+                }, 0);
+
+                const pct = Math.max(0, Math.min(100, (activeProfit / goal) * 100));
+                const remaining = Math.max(0, goal - activeProfit);
+
+                goalCurrentProfitEl.textContent = formatYen(activeProfit);
+                goalPercentEl.textContent = `${Math.round((activeProfit / goal) * 100)}%`;
+                goalRemainingEl.textContent = remaining > 0 ? `あと ${formatYen(remaining)}` : '目標達成 🎉';
+                goalProgressBar.style.width = `${pct}%`;
+
+                if (activeProfit >= goal) {
+                    goalProgressBar.className = 'h-full bg-emerald-500 transition-all duration-500 rounded-full';
+                } else {
+                    goalProgressBar.className = 'h-full bg-goGreen transition-all duration-500 rounded-full';
+                }
+
+                historyCountEl.textContent = `${historyItems.length}件`;
+
+                if (historyItems.length === 0) {
+                    historyListEl.innerHTML = `
+                        <div class="text-center py-6 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-slate-500 text-xs">
+                            まだ保存された履歴はありません。<br>上で利益計算をして「履歴に追加」を押してください。
+                        </div>
+                    `;
+                    return;
+                }
+
+                historyListEl.innerHTML = historyItems.map((item) => {
+                    let badgeStyle = 'bg-slate-200 text-slate-700';
+                    if (item.judgmentKey === 'GO') badgeStyle = 'bg-emerald-100 text-emerald-700';
+                    if (item.judgmentKey === 'PENDING') badgeStyle = 'bg-amber-100 text-amber-700';
+                    if (item.judgmentKey === 'PASS') badgeStyle = 'bg-red-100 text-red-700';
+
+                    const profitColor = item.profit >= 0 ? 'text-emerald-600' : 'text-red-600';
+                    const statusBtnStyle = item.purchased
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : 'bg-white text-slate-500 border-slate-300 hover:text-slate-800';
+                    const statusLabel = item.purchased ? '仕入済 ✓' : '未仕入';
+
+                    return `
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${badgeStyle}">${escapeHtml(item.judgmentLabel)}</span>
+                                        <span class="text-[10px] text-slate-400">${escapeHtml(item.date)}</span>
+                                    </div>
+                                    <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name || '名称未入力')}</p>
+                                    ${(item.store || item.memo) ? `
+                                        <p class="text-[11px] text-slate-500 mt-0.5 truncate">
+                                            ${item.store ? `<span>📍${escapeHtml(item.store)}</span>` : ''}
+                                            ${item.store && item.memo ? ' / ' : ''}
+                                            ${item.memo ? `<span>${escapeHtml(item.memo)}</span>` : ''}
+                                        </p>
+                                    ` : ''}
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <p class="text-sm font-black ${profitColor}">${formatYen(item.profit)}</p>
+                                    <p class="text-[10px] text-slate-500 font-semibold">利益率 ${Number(item.margin).toFixed(1)}%</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200 text-[11px] text-slate-500">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span>仕入: <strong class="text-slate-800">${formatYen(item.buy)}</strong></span>
+                                    <span>売値: <strong class="text-slate-800">${formatYen(item.sell)}</strong></span>
+                                    <span>送料: ${formatYen(item.shipping)}</span>
+                                    ${Number(item.packing) > 0 ? `<span>梱包: ${formatYen(item.packing)}</span>` : ''}
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button data-action="toggle-status" data-id="${item.id}" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${statusBtnStyle}">
+                                        ${statusLabel}
+                                    </button>
+                                    <button data-action="delete" data-id="${item.id}" title="削除" class="p-1.5 rounded-lg bg-white hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 transition">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            function escapeHtml(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            // Camera JAN Scanner Logic (html5-qrcode)
+            function showScannerError(msg) {
+                scannerErrorTextEl.textContent = msg;
+                scannerErrorEl.classList.remove('hidden');
+            }
+
+            function hideScannerError() {
+                scannerErrorTextEl.textContent = '';
+                scannerErrorEl.classList.add('hidden');
+            }
+
+            async function stopScanner() {
+                if (html5QrCode && isScanning) {
+                    try {
+                        await html5QrCode.stop();
+                    } catch (e) {
+                        console.warn('スキャナー停止時の警告:', e);
+                    }
+                    try {
+                        html5QrCode.clear();
+                    } catch (e) {
+                        console.warn('スキャナークリア時の警告:', e);
+                    }
+                }
+                isScanning = false;
+                isTorchOn = false;
+                toggleTorchBtn.classList.add('hidden');
+                toggleTorchBtn.classList.remove('flex');
+                torchLabel.textContent = 'ライト ON';
+                scannerModal.classList.add('hidden');
+                scannerModal.classList.remove('flex');
+            }
+
+            async function startScanner() {
+                hideScannerError();
+                scannerModal.classList.remove('hidden');
+                scannerModal.classList.add('flex');
+
+                // Check secure context (HTTPS or localhost)
+                if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                    showScannerError('カメラを使用するにはHTTPS環境（GitHub Pagesなど）で開く必要があります。手入力・貼り付けはそのまま使えます。');
+                    return;
+                }
+
+                if (typeof Html5Qrcode === 'undefined') {
+                    showScannerError('バーコード読み取りライブラリの読み込みに失敗しました。通信環境を確認してください。');
+                    return;
+                }
+
+                if (isScanning) return;
+
+                try {
+                    html5QrCode = new Html5Qrcode('qr-reader', {
+                        formatsToSupport: [
+                            Html5QrcodeSupportedFormats.EAN_13,
+                            Html5QrcodeSupportedFormats.EAN_8,
+                            Html5QrcodeSupportedFormats.UPC_A,
+                            Html5QrcodeSupportedFormats.UPC_E
+                        ],
+                        verbose: false
+                    });
+
+                    const config = {
+                        fps: 10,
+                        qrbox: { width: 250, height: 110 },
+                        aspectRatio: 1.333333
+                    };
+
+                    await html5QrCode.start(
+                        { facingMode: 'environment' },
+                        config,
+                        async (decodedText) => {
+                            if (!isScanning) return;
+                            // Vibration feedback (supported devices only)
+                            if (navigator.vibrate) {
+                                navigator.vibrate([80, 40, 80]);
+                            }
+                            productInput.value = decodedText.trim();
+                            await stopScanner();
+                            showToast(`JAN読み取り完了: ${decodedText.trim()}`, '✅');
+
+                            if (autoOpenMercariCheckbox && autoOpenMercariCheckbox.checked) {
+                                const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(decodedText.trim())}&status=sold_out`;
+                                window.open(url, '_blank', 'noopener,noreferrer');
+                            }
+                        },
+                        () => {
+                            // Ignore per-frame scan misses
+                        }
+                    );
+
+                    isScanning = true;
+
+                    // Enable torch toggle if supported by device camera
+                    try {
+                        const capabilities = html5QrCode.getRunningTrackCapabilities();
+                        if (capabilities && capabilities.torch) {
+                            toggleTorchBtn.classList.remove('hidden');
+                            toggleTorchBtn.classList.add('flex');
+                        }
+                    } catch (e) {
+                        // Torch not supported; keep button hidden
+                    }
+                } catch (err) {
+                    console.error('カメラ起動エラー:', err);
+                    isScanning = false;
+                    const errStr = String(err || '');
+                    if (errStr.includes('NotAllowedError') || errStr.includes('Permission')) {
+                        showScannerError('カメラの使用が許可されていません。ブラウザの設定からカメラ権限を許可してください。');
+                    } else if (errStr.includes('NotFoundError')) {
+                        showScannerError('背面カメラが見つかりませんでした。手入力・貼り付けをご利用ください。');
+                    } else {
+                        showScannerError('カメラを起動できませんでした。HTTPS環境で開いているか確認し、他のアプリがカメラを使用していないか確認してください。');
+                    }
+                }
+            }
+
+            // Event Listeners: Scanner
+            openScannerBtn.addEventListener('click', startScanner);
+            retryScannerBtn.addEventListener('click', startScanner);
+            closeScannerBtn.addEventListener('click', stopScanner);
+            stopScannerBtn.addEventListener('click', stopScanner);
+
+            toggleTorchBtn.addEventListener('click', async () => {
+                if (!html5QrCode || !isScanning) return;
+                try {
+                    isTorchOn = !isTorchOn;
+                    await html5QrCode.applyVideoConstraints({
+                        advanced: [{ torch: isTorchOn }]
+                    });
+                    torchLabel.textContent = isTorchOn ? 'ライト OFF' : 'ライト ON';
+                } catch (e) {
+                    console.warn('ライト切替エラー:', e);
+                    isTorchOn = !isTorchOn;
+                    torchLabel.textContent = isTorchOn ? 'ライト OFF' : 'ライト ON';
+                    showToast('ライトの切り替えに対応していません', '⚠️');
+                }
+            });
+
+            autoOpenMercariCheckbox.addEventListener('change', () => {
+                settings.autoOpenMercari = autoOpenMercariCheckbox.checked;
+                saveSettings();
+            });
+
+            // Event Listeners: Search Helper
+            clearInputBtn.addEventListener('click', () => {
+                productInput.value = '';
+                productInput.focus();
+            });
+
+            copyInputBtn.addEventListener('click', () => {
+                const text = productInput.value.trim();
+                if (!text) {
+                    showToast('コピーするテキストがありません', '⚠️');
+                    return;
+                }
+                // iFrame-safe clipboard copy using execCommand
+                const tempInput = document.createElement('textarea');
+                tempInput.value = text;
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                try {
+                    document.execCommand('copy');
+                    showToast('クリップボードにコピーしました', '✅');
+                } catch (e) {
+                    showToast('コピーに失敗しました', '❌');
+                }
+                document.body.removeChild(tempInput);
+            });
+
+            searchGoogleBtn.addEventListener('click', () => {
+                const q = productInput.value.trim();
+                if (!q) {
+                    showToast('JANコードまたは商品名を入力してください', '⚠️');
+                    productInput.focus();
+                    return;
+                }
+                const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+                window.open(url, '_blank', 'noopener,noreferrer');
+            });
+
+            searchMercariBtn.addEventListener('click', () => {
+                const q = productInput.value.trim();
+                if (!q) {
+                    showToast('JANコードまたは商品名を入力してください', '⚠️');
+                    productInput.focus();
+                    return;
+                }
+                const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(q)}&status=sold_out`;
+                window.open(url, '_blank', 'noopener,noreferrer');
+            });
+
+            searchAmazonBtn.addEventListener('click', () => {
+                const q = productInput.value.trim();
+                if (!q) {
+                    showToast('JANコードまたは商品名を入力してください', '⚠️');
+                    productInput.focus();
+                    return;
+                }
+                const url = `https://www.amazon.co.jp/s?k=${encodeURIComponent(q)}`;
+                window.open(url, '_blank', 'noopener,noreferrer');
+            });
+
+            resetAllInputsBtn.addEventListener('click', () => {
+                productInput.value = '';
+                buyPriceInput.value = '';
+                sellPriceInput.value = '';
+                memoInput.value = '';
+                updateCalculatorUI();
+                showToast('入力欄をリセットしました', '🔄');
+            });
+
+            // Quick Tax / Discount Calculation on Buy Price
+            document.querySelectorAll('.quick-buy-calc-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const currentBuy = Number(buyPriceInput.value) || 0;
+                    if (currentBuy <= 0) {
+                        showToast('先に仕入れ値を入力してください', '⚠️');
+                        buyPriceInput.focus();
+                        return;
+                    }
+                    const mult = Number(btn.getAttribute('data-buy-mult'));
+                    const nextVal = Math.round(currentBuy * mult);
+                    buyPriceInput.value = nextVal;
+                    updateCalculatorUI();
+                    showToast(`${btn.textContent}を適用: ${formatYen(nextVal)}`, '🧮');
+                });
+            });
+
+            // Event Listeners: Calculator & Criteria
+            toggleCriteriaBtn.addEventListener('click', () => {
+                criteriaPanel.classList.toggle('hidden');
+            });
+
+            [buyPriceInput, sellPriceInput].forEach((el) => {
+                el.addEventListener('input', updateCalculatorUI);
+            });
+
+            feeRateInput.addEventListener('input', () => {
+                settings.feeRate = Number(feeRateInput.value) || 0;
+                saveSettings();
+                updateCalculatorUI();
+            });
+
+            packingCostInput.addEventListener('input', () => {
+                settings.packingCost = Number(packingCostInput.value) || 0;
+                saveSettings();
+                updateCalculatorUI();
+            });
+
+            bufferButtons.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const rate = Number(btn.getAttribute('data-buffer')) || 0;
+                    settings.bufferRate = rate;
+                    saveSettings();
+                    updateBufferButtonsUI(rate);
+                    updateCalculatorUI();
+                });
+            });
+
+            storeInput.addEventListener('input', () => {
+                settings.lastStore = storeInput.value.trim();
+                saveSettings();
+            });
+
+            shippingPresetSelect.addEventListener('change', () => {
+                const val = shippingPresetSelect.value;
+                settings.shippingPreset = val;
+                if (val !== 'custom') {
+                    shippingCostInput.value = val;
+                    settings.shippingCost = Number(val);
+                }
+                saveSettings();
+                updateCalculatorUI();
+            });
+
+            shippingCostInput.addEventListener('input', () => {
+                const val = Number(shippingCostInput.value) || 0;
+                settings.shippingCost = val;
+                const matchingOption = Array.from(shippingPresetSelect.options).find(opt => opt.value === String(val));
+                if (matchingOption) {
+                    shippingPresetSelect.value = String(val);
+                    settings.shippingPreset = String(val);
+                } else {
+                    shippingPresetSelect.value = 'custom';
+                    settings.shippingPreset = 'custom';
+                }
+                saveSettings();
+                updateCalculatorUI();
+            });
+
+            [critGoProfitInput, critGoMarginInput, critPendingProfitInput].forEach((el) => {
+                el.addEventListener('input', () => {
+                    settings.goProfit = Number(critGoProfitInput.value) || 0;
+                    settings.goMargin = Number(critGoMarginInput.value) || 0;
+                    settings.pendingProfit = Number(critPendingProfitInput.value) || 0;
+                    saveSettings();
+                    updateCalculatorUI();
+                });
+            });
+
+            // Event Listener: Add to History
+            addHistoryBtn.addEventListener('click', () => {
+                const calc = getCurrentCalculation();
+                if (calc.buy <= 0 && calc.sell <= 0) {
+                    showToast('仕入れ値または想定売り値を入力してください', '⚠️');
+                    return;
+                }
+
+                const newItem = {
+                    id: String(Date.now()),
+                    date: formatDate(new Date()),
+                    name: productInput.value.trim() || '名称未入力',
+                    store: storeInput.value.trim(),
+                    memo: memoInput.value.trim(),
+                    buy: calc.buy,
+                    sell: calc.sell,
+                    fee: calc.fee,
+                    shipping: calc.shipping,
+                    packing: calc.packing,
+                    bufferRate: calc.bufferRate,
+                    profit: calc.profit,
+                    margin: Number(calc.margin.toFixed(1)),
+                    judgmentKey: calc.judgmentKey,
+                    judgmentLabel: calc.judgmentLabel,
+                    purchased: calc.judgmentKey === 'GO'
+                };
+
+                historyItems.unshift(newItem);
+                saveHistory();
+                renderHistoryAndGoal();
+                showToast('履歴に追加しました', '✅');
+            });
+
+            // Event Listener: Monthly Budget & Goal Input
+            monthlyBudgetInput.addEventListener('input', () => {
+                settings.monthlyBudget = Number(monthlyBudgetInput.value) || 0;
+                saveSettings();
+                renderHistoryAndGoal();
+            });
+
+            dailyGoalInput.addEventListener('input', () => {
+                settings.dailyGoal = Number(dailyGoalInput.value) || 0;
+                saveSettings();
+                renderHistoryAndGoal();
+            });
+
+            // Event Delegation for History Item Actions
+            historyListEl.addEventListener('click', (e) => {
+                const btn = e.target.closest('button[data-action]');
+                if (!btn) return;
+                const action = btn.getAttribute('data-action');
+                const id = btn.getAttribute('data-id');
+
+                if (action === 'toggle-status') {
+                    const target = historyItems.find(item => item.id === id);
+                    if (target) {
+                        target.purchased = !target.purchased;
+                        saveHistory();
+                        renderHistoryAndGoal();
+                    }
+                } else if (action === 'delete') {
+                    showConfirm('履歴の削除', 'この履歴データを削除してもよろしいですか？', '削除する', () => {
+                        historyItems = historyItems.filter(item => item.id !== id);
+                        saveHistory();
+                        renderHistoryAndGoal();
+                        showToast('履歴を削除しました', '🗑️');
+                    });
+                }
+            });
+
+            // Clear All History
+            clearHistoryBtn.addEventListener('click', () => {
+                if (historyItems.length === 0) {
+                    showToast('削除する履歴がありません', 'ℹ️');
+                    return;
+                }
+                showConfirm('全履歴の削除', '保存されているすべての履歴データを削除します。よろしいですか？', '全削除する', () => {
+                    historyItems = [];
+                    saveHistory();
+                    renderHistoryAndGoal();
+                    showToast('すべての履歴を削除しました', '🗑️');
+                });
+            });
+
+            // Export UTF-8 with BOM CSV for Kobutsusho Ledger
+            exportCsvBtn.addEventListener('click', () => {
+                if (historyItems.length === 0) {
+                    showToast('出力する履歴データがありません', '⚠️');
+                    return;
+                }
+                const headers = ['日時', 'JAN/商品名', '仕入れ先・店舗', '仕入れ値', '想定売り値', 'バッファ(%)', '手数料', '送料', '梱包資材費', '見込み利益', '利益率', '判定', 'メモ'];
+                const csvEscape = (val) => {
+                    const str = String(val ?? '');
+                    return `"${str.replace(/"/g, '""')}"`;
+                };
+
+                const rows = historyItems.map((item) => [
+                    csvEscape(item.date),
+                    csvEscape(item.name),
+                    csvEscape(item.store || ''),
+                    item.buy,
+                    item.sell,
+                    item.bufferRate ?? 0,
+                    item.fee,
+                    item.shipping,
+                    item.packing ?? 0,
+                    item.profit,
+                    csvEscape(`${Number(item.margin).toFixed(1)}%`),
+                    csvEscape(item.judgmentLabel),
+                    csvEscape(item.memo || '')
+                ].join(','));
+
+                const csvContent = '\uFEFF' + [headers.map(csvEscape).join(','), ...rows].join('\r\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+
+                const now = new Date();
+                const pad = (v) => String(v).padStart(2, '0');
+                const fileName = `古物商台帳_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.csv`;
+
+                const link = document.createElement('a');
+                link.href = url;
+                link.setAttribute('download', fileName);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                showToast('CSVファイルを出力しました', '📥');
+            });
+
+            // Initialize App
+            loadState();
+            updateCalculatorUI();
+            renderHistoryAndGoal();
+        })();
+    </script>
+</body>
+</html>
