@@ -1227,8 +1227,28 @@
             });
 
             openGoogleLensBtn.addEventListener('click', () => {
-                showToast('Googleレンズを開きます（写真から商品名を特定）', '🔎');
-                window.open('https://lens.google.com/', '_blank', 'noopener,noreferrer');
+                const ua = navigator.userAgent || '';
+                const isAndroid = /Android/i.test(ua);
+                const isIOS = /iPhone|iPad|iPod/i.test(ua);
+                const fallbackUrl = 'https://lens.google.com/';
+
+                if (isAndroid) {
+                    // Android（Galaxy Z Fold等）ではGoogleアプリのレンズを直接起動を試みる
+                    const intentUrl = `intent://lens#Intent;scheme=googleapp;package=com.google.android.googlequicksearchbox;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
+                    showToast('Googleレンズアプリを起動します', '🔎');
+                    window.location.href = intentUrl;
+                } else if (isIOS) {
+                    // iPhoneではGoogleアプリ起動を試し、未インストール時などはWeb版へフォールバック
+                    showToast('Googleレンズを起動します（開かない場合はアプリを確認）', '🔎');
+                    const timer = setTimeout(() => {
+                        window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+                    }, 900);
+                    window.addEventListener('pagehide', () => clearTimeout(timer), { once: true });
+                    window.location.href = 'googleapp://lens';
+                } else {
+                    showToast('Googleレンズを開きます（写真から商品名を特定）', '🔎');
+                    window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+                }
             });
 
             resetAllInputsBtn.addEventListener('click', () => {
