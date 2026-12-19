@@ -183,23 +183,16 @@
             </div>
 
             <!-- Prominent Camera JAN Scan Button -->
-            <button id="open-scanner-btn" class="w-full py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-black text-base shadow-md flex items-center justify-center gap-2 transition">
-                <span class="text-lg leading-none">📷</span>
+            <button id="open-scanner-btn" class="w-full py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-black text-base shadow-md flex items-center justify-center gap-2.5 transition">
+                <span class="text-2xl leading-none">📷</span>
                 カメラでJAN読み取り
             </button>
-
-            <div class="space-y-1.5 px-1">
-                <label for="auto-open-mercari" class="flex items-center gap-2 text-xs text-slate-600 font-semibold cursor-pointer select-none">
-                    <input id="auto-open-mercari" type="checkbox" class="w-4 h-4 rounded accent-rose-600 bg-white border-slate-300">
-                    スキャン後にすぐメルカリで相場を開く
-                </label>
-            </div>
 
             <div class="relative flex items-center gap-2">
                 <input
                     id="product-input"
                     type="text"
-                    placeholder="JANコード または 商品名を入力..."
+                    placeholder="JANコードまたはキーワードを入力..."
                     class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 rounded-xl px-3.5 py-3 text-base text-slate-900 placeholder-slate-400 outline-none transition pr-20"
                 />
                 <!-- Clear & Copy Buttons inside right side -->
@@ -215,6 +208,13 @@
                         </svg>
                     </button>
                 </div>
+            </div>
+
+            <div class="space-y-1.5 px-1">
+                <label for="auto-open-mercari" class="flex items-center gap-2 text-xs text-slate-600 font-semibold cursor-pointer select-none">
+                    <input id="auto-open-mercari" type="checkbox" class="w-4 h-4 rounded accent-rose-600 bg-white border-slate-300">
+                    スキャン後にすぐメルカリで相場を開く
+                </label>
             </div>
 
             <!-- One-touch Search Buttons -->
@@ -237,6 +237,41 @@
                 <span>📦</span>
                 Amazonで新品定価・相場を見る
             </button>
+
+            <!-- No-Barcode / Decluttering Helper: Mercari Image Search & Google Lens -->
+            <div class="pt-3 mt-1 border-t border-slate-200 space-y-2.5">
+                <p class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                    <span>📦</span>
+                    バーコードがない不用品・断捨離品
+                </p>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button id="open-mercari-image-btn" type="button" class="flex flex-col items-center justify-center text-center py-3.5 px-2.5 rounded-xl bg-white hover:bg-rose-50 active:scale-[0.98] border-2 border-rose-400 text-rose-600 shadow-sm transition">
+                        <!-- メルカリ風ロゴアイコン（インラインSVG） -->
+                        <svg class="w-11 h-11 mb-1.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="1" y="1" width="22" height="22" rx="6" fill="#FF0211"/>
+                            <path d="M5.5 16.5V8.2c0-.5.6-.8 1-.4L12 12.6l5.5-4.8c.4-.4 1-.1 1 .4v8.3" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <circle cx="17.5" cy="7.5" r="2.2" fill="#4DC9FF"/>
+                        </svg>
+                        <span class="text-xs font-black">メルカリ画像検索</span>
+                        <span class="text-[10px] font-semibold text-slate-500 mt-0.5">相場を直接調べる</span>
+                    </button>
+                    <button id="open-google-lens-btn" type="button" class="flex flex-col items-center justify-center text-center py-3.5 px-2.5 rounded-xl bg-white hover:bg-sky-50 active:scale-[0.98] border-2 border-sky-400 text-sky-600 shadow-sm transition">
+                        <!-- Googleレンズ風カラーアイコン（インラインSVG） -->
+                        <svg class="w-11 h-11 mb-1.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 9V6.5A2.5 2.5 0 016.5 4H9" fill="none" stroke="#EA4335" stroke-width="2.4" stroke-linecap="round"/>
+                            <path d="M15 4h2.5A2.5 2.5 0 0120 6.5V9" fill="none" stroke="#FBBC04" stroke-width="2.4" stroke-linecap="round"/>
+                            <path d="M4 15v2.5A2.5 2.5 0 006.5 20H9" fill="none" stroke="#34A853" stroke-width="2.4" stroke-linecap="round"/>
+                            <circle cx="12" cy="12" r="3.2" fill="#4285F4"/>
+                            <circle cx="18.2" cy="18.2" r="2" fill="#34A853"/>
+                        </svg>
+                        <span class="text-xs font-black">Googleレンズ</span>
+                        <span class="text-[10px] font-semibold text-slate-500 mt-0.5">商品名・型番を特定</span>
+                    </button>
+                </div>
+                <p class="bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold rounded-lg px-2.5 py-2 leading-relaxed">
+                    💡 不用品は <strong>Googleレンズ</strong>で型番特定 → <strong>メルカリ画像検索</strong>で売切相場チェック！
+                </p>
+            </div>
         </section>
 
         <!-- Feature 2: Real-time Profit & Judgment Calculator -->
@@ -579,6 +614,8 @@
             const searchGoogleBtn = document.getElementById('search-google-btn');
             const searchMercariBtn = document.getElementById('search-mercari-btn');
             const searchAmazonBtn = document.getElementById('search-amazon-btn');
+            const openMercariImageBtn = document.getElementById('open-mercari-image-btn');
+            const openGoogleLensBtn = document.getElementById('open-google-lens-btn');
             const resetAllInputsBtn = document.getElementById('reset-all-inputs-btn');
 
             const buyPriceInput = document.getElementById('buy-price');
@@ -1182,6 +1219,16 @@
                 }
                 const url = `https://www.amazon.co.jp/s?k=${encodeURIComponent(q)}`;
                 window.open(url, '_blank', 'noopener,noreferrer');
+            });
+
+            openMercariImageBtn.addEventListener('click', () => {
+                showToast('検索バー右端のカメラマークから画像検索できます', '📷');
+                window.open('https://jp.mercari.com/', '_blank', 'noopener,noreferrer');
+            });
+
+            openGoogleLensBtn.addEventListener('click', () => {
+                showToast('Googleレンズを開きます（写真から商品名を特定）', '🔎');
+                window.open('https://lens.google.com/', '_blank', 'noopener,noreferrer');
             });
 
             resetAllInputsBtn.addEventListener('click', () => {
