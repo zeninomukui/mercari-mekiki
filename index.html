@@ -131,9 +131,24 @@
                 </button>
             </div>
 
-            <p class="text-[11px] text-slate-500 text-center">
-                商品のバーコード（JAN / EAN-13・EAN-8）を緑の枠内に合わせてください
+            <p id="scanner-status" class="text-[11px] text-slate-500 text-center">
+                少し離して<strong>1.5x〜2xズーム</strong>にするとピントが合いやすくなります
             </p>
+
+            <!-- Zoom Controls (shown when camera supports zoom) -->
+            <div id="zoom-controls" class="hidden items-center justify-center gap-2">
+                <span class="text-[11px] font-bold text-slate-500">ズーム:</span>
+                <button type="button" data-zoom="1" class="zoom-btn px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold transition">1x</button>
+                <button type="button" data-zoom="1.5" class="zoom-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold transition">1.5x</button>
+                <button type="button" data-zoom="2" class="zoom-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold transition">2x</button>
+            </div>
+
+            <!-- Photo Capture Fallback (highest accuracy for glossy/small JAN codes) -->
+            <input id="jan-file-input" type="file" accept="image/*" capture="environment" class="hidden">
+            <button id="scan-photo-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-700 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <span>📸</span>
+                読み取れない時は：写真を撮って読み取る（高精度）
+            </button>
 
             <!-- Scanner Controls -->
             <div class="flex gap-2">
@@ -214,6 +229,10 @@
                 <label for="auto-open-mercari" class="flex items-center gap-2 text-xs text-slate-600 font-semibold cursor-pointer select-none">
                     <input id="auto-open-mercari" type="checkbox" class="w-4 h-4 rounded accent-rose-600 bg-white border-slate-300">
                     スキャン後にすぐメルカリで相場を開く
+                </label>
+                <label for="auto-open-google" class="flex items-center gap-2 text-xs text-slate-600 font-semibold cursor-pointer select-none">
+                    <input id="auto-open-google" type="checkbox" class="w-4 h-4 rounded accent-sky-600 bg-white border-slate-300">
+                    商品名が自動取得できない時はGoogleで開く
                 </label>
             </div>
 
@@ -587,7 +606,8 @@
                 packingCost: 50,
                 bufferRate: 10,
                 lastStore: '',
-                autoOpenMercari: false
+                autoOpenMercari: false,
+                autoOpenGoogle: true
             };
 
             let historyItems = [];
@@ -606,8 +626,13 @@
             const scannerErrorEl = document.getElementById('scanner-error');
             const scannerErrorTextEl = document.getElementById('scanner-error-text');
             const retryScannerBtn = document.getElementById('retry-scanner-btn');
+            const scannerStatusEl = document.getElementById('scanner-status');
+            const zoomControlsEl = document.getElementById('zoom-controls');
+            const zoomButtons = document.querySelectorAll('.zoom-btn');
+            const scanPhotoBtn = document.getElementById('scan-photo-btn');
+            const janFileInput = document.getElementById('jan-file-input');
             const autoOpenMercariCheckbox = document.getElementById('auto-open-mercari');
-
+            const autoOpenGoogleCheckbox = document.getElementById('auto-open-google');
             const productInput = document.getElementById('product-input');
             const clearInputBtn = document.getElementById('clear-input-btn');
             const copyInputBtn = document.getElementById('copy-input-btn');
@@ -756,24 +781,8 @@
                 if (autoOpenMercariCheckbox) {
                     autoOpenMercariCheckbox.checked = Boolean(settings.autoOpenMercari);
                 }
-            }
-
-            function updateBufferButtonsUI(activeRate) {
-                bufferButtons.forEach((btn) => {
-                    const isActive = Number(btn.getAttribute('data-buffer')) === Number(activeRate);
-                    if (isActive) {
-                        btn.className = 'buffer-btn py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition';
-                    } else {
-                        btn.className = 'buffer-btn py-1.5 rounded-lg text-xs font-bold text-slate-600 transition';
-                    }
-                });
-            }
-
-            function saveSettings() {
-                try {
-                    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
-                } catch (e) {
-                    console.error('設定の保存に失敗しました:', e);
+                if (autoOpenGoogleCheckbox) {
+                    autoOpenGoogleCheckbox.checked = Boolean(settings.autoOpenGoogle);
                 }
             }
 
@@ -784,6 +793,33 @@
                     console.error('履歴の保存に失敗しました:', e);
                 }
             }
+
+            function saveSettings() {
+                try {
+                    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+                } catch (e) {
+                    console.error('設定の保存に失敗しました:', e);
+                }
+            }
+
+            function updateBufferButtonsUI(activeRate) {
+                bufferButtons.forEach((btn) => {
+                    const isActive = Number(btn.getAttribute('data-buffer')) === Number(activeRate);
+                    btn.className = isActive
+                        ? 'buffer-btn py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white shadow-sm transition'
+                        : 'buffer-btn py-1.5 rounded-lg text-xs font-bold text-slate-600 transition';
+                });
+            }
+
+            bufferButtons.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const rate = Number(btn.getAttribute('data-buffer')) || 0;
+                    settings.bufferRate = rate;
+                    updateBufferButtonsUI(rate);
+                    saveSettings();
+                    updateCalculatorUI();
+                });
+            });
 
             // Calculation Logic
             function getCurrentCalculation() {
@@ -1034,19 +1070,49 @@
                 isTorchOn = false;
                 toggleTorchBtn.classList.add('hidden');
                 toggleTorchBtn.classList.remove('flex');
+                zoomControlsEl.classList.add('hidden');
+                zoomControlsEl.classList.remove('flex');
                 torchLabel.textContent = 'ライト ON';
                 scannerModal.classList.add('hidden');
                 scannerModal.classList.remove('flex');
+            }
+
+            async function handleDecodedJan(decodedText) {
+                const cleaned = String(decodedText || '').trim();
+                if (!cleaned) return;
+                if (navigator.vibrate) {
+                    navigator.vibrate([80, 40, 80]);
+                }
+                productInput.value = cleaned;
+                await stopScanner();
+                showToast(`JAN読み取り完了: ${cleaned}`, '✅');
+
+                if (autoOpenMercariCheckbox && autoOpenMercariCheckbox.checked) {
+                    const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(cleaned)}&status=sold_out`;
+                    window.open(url, '_blank', 'noopener,noreferrer');
+                }
+            }
+
+            function updateZoomButtonsUI(activeZoom) {
+                zoomButtons.forEach((btn) => {
+                    const isActive = Number(btn.getAttribute('data-zoom')) === Number(activeZoom);
+                    btn.className = isActive
+                        ? 'zoom-btn px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold transition'
+                        : 'zoom-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold transition';
+                });
             }
 
             async function startScanner() {
                 hideScannerError();
                 scannerModal.classList.remove('hidden');
                 scannerModal.classList.add('flex');
+                if (scannerStatusEl) {
+                    scannerStatusEl.innerHTML = '少し離して<strong>1.5x〜2xズーム</strong>にするとピントが合いやすくなります';
+                }
 
                 // Check secure context (HTTPS or localhost)
                 if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-                    showScannerError('カメラを使用するにはHTTPS環境（GitHub Pagesなど）で開く必要があります。手入力・貼り付けはそのまま使えます。');
+                    showScannerError('カメラを使用するにはHTTPS環境（GitHub Pagesなど）で開く必要があります。手入力・貼り付け・写真読み取りはそのまま使えます。');
                     return;
                 }
 
@@ -1071,66 +1137,113 @@
                         verbose: false
                     });
 
-                    const config = {
-                        fps: 15,
-                        qrbox: (viewfinderWidth, viewfinderHeight) => {
-                            const width = Math.max(220, Math.floor(viewfinderWidth * 0.9));
-                            const height = Math.max(120, Math.floor(viewfinderHeight * 0.55));
-                            return { width, height };
-                        },
-                        disableFlip: true,
-                        videoConstraints: {
-                            facingMode: { ideal: 'environment' },
-                            width: { ideal: 1280 },
-                            height: { ideal: 720 }
-                        }
-                    };
-
                     await html5QrCode.start(
                         { facingMode: 'environment' },
-                        config,
-                        async (decodedText) => {
-                            if (!isScanning) return;
-                            // Vibration feedback (supported devices only)
-                            if (navigator.vibrate) {
-                                navigator.vibrate([80, 40, 80]);
-                            }
-                            productInput.value = decodedText.trim();
-                            await stopScanner();
-                            showToast(`JAN読み取り完了: ${decodedText.trim()}`, '✅');
-
-                            if (autoOpenMercariCheckbox && autoOpenMercariCheckbox.checked) {
-                                const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(decodedText.trim())}&status=sold_out`;
-                                window.open(url, '_blank', 'noopener,noreferrer');
+                        {
+                            fps: 20,
+                            videoConstraints: {
+                                facingMode: 'environment',
+                                width: { ideal: 1920 },
+                                height: { ideal: 1080 },
+                                focusMode: 'continuous'
                             }
                         },
+                        async (decodedText) => {
+                            await handleDecodedJan(decodedText);
+                        },
                         () => {
-                            // Ignore per-frame scan misses
+                            // Ignore frame-by-frame scan misses
                         }
                     );
 
                     isScanning = true;
 
-                    // Enable torch toggle if supported by device camera
+                    // Enable torch and zoom controls if supported by the camera
                     try {
                         const capabilities = html5QrCode.getRunningTrackCapabilities();
                         if (capabilities && capabilities.torch) {
                             toggleTorchBtn.classList.remove('hidden');
                             toggleTorchBtn.classList.add('flex');
                         }
-                    } catch (e) {
-                        // Torch not supported; keep button hidden
+                        if (capabilities && capabilities.zoom) {
+                            zoomControlsEl.classList.remove('hidden');
+                            zoomControlsEl.classList.add('flex');
+                            updateZoomButtonsUI(1);
+                        }
+                    } catch (capErr) {
+                        console.warn('カメラ機能の取得に失敗しました:', capErr);
                     }
                 } catch (err) {
                     console.error('カメラ起動エラー:', err);
                     isScanning = false;
-                    const errStr = String(err || '');
-                    if (errStr.includes('NotAllowedError') || errStr.includes('Permission')) {
-                        showScannerError('カメラの使用が許可されていません。ブラウザの設定からカメラ権限を許可してください。');
-                    } else if (errStr.includes('NotFoundError')) {
-                        showScannerError('背面カメラが見つかりませんでした。手入力・貼り付けをご利用ください。');
-                    } else {
-                        showScannerError('カメラを起動できませんでした。HTTPS環境で開いているか確認し、他のアプリがカメラを使用していないか確認してください。');
+                    showScannerError('カメラを起動できませんでした。ブラウザのカメラ許可を確認するか、「写真を撮って読み取る」をお試しください。');
+                }
+            }
+
+            // Free public API lookup (API key not required): OpenBD (books) -> Open Food Facts
+            async function lookupProductNameByJan(jan) {
+                const code = String(jan || '').replace(/\D/g, '');
+                if (code.length < 8) return null;
+
+                // 1. 書籍・コミック（ISBN: 978 / 979始まり）はOpenBDから高確率で取得
+                if (code.startsWith('978') || code.startsWith('979')) {
+                    try {
+                        const res = await fetch(`https://api.openbd.jp/v1/get?isbn=${encodeURIComponent(code)}`);
+                        if (res.ok) {
+                            const data = await res.json();
+                            const summary = data && data[0] && data[0].summary;
+                            if (summary && summary.title) {
+                                return summary.title.trim();
+                            }
+                        }
+                    } catch (e) {
+                        console.warn('OpenBD照会エラー:', e);
+                    }
+                }
+
+                // 2. 食品・飲料・日用品など（Open Food Facts）
+                try {
+                    const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${encodeURIComponent(code)}.json`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.status === 1 && data.product) {
+                            const name = data.product.product_name_ja || data.product.product_name || '';
+                            if (name.trim()) return name.trim();
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Open Food Facts照会エラー:', e);
+                }
+
+                return null;
+            }
+
+            async function handleDecodedJan(decodedText) {
+                const cleaned = String(decodedText || '').trim();
+                if (!cleaned) return;
+                if (navigator.vibrate) {
+                    navigator.vibrate([80, 40, 80]);
+                }
+                productInput.value = cleaned;
+                await stopScanner();
+                showToast(`商品名を検索中... (${cleaned})`, '🔎');
+
+                const productName = await lookupProductNameByJan(cleaned);
+                if (productName) {
+                    productInput.value = productName;
+                    showToast(`商品名を取得: ${productName}`, '✅');
+                    if (autoOpenMercariCheckbox && autoOpenMercariCheckbox.checked) {
+                        const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(productName)}&status=sold_out`;
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                    }
+                } else {
+                    showToast(`商品名が未登録でした（JAN: ${cleaned}）`, 'ℹ️');
+                    if (autoOpenGoogleCheckbox && autoOpenGoogleCheckbox.checked) {
+                        const url = `https://www.google.com/search?q=${encodeURIComponent(cleaned)}`;
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                    } else if (autoOpenMercariCheckbox && autoOpenMercariCheckbox.checked) {
+                        const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(cleaned)}&status=sold_out`;
+                        window.open(url, '_blank', 'noopener,noreferrer');
                     }
                 }
             }
@@ -1140,6 +1253,64 @@
             retryScannerBtn.addEventListener('click', startScanner);
             closeScannerBtn.addEventListener('click', stopScanner);
             stopScannerBtn.addEventListener('click', stopScanner);
+
+            // Zoom button handlers
+            zoomButtons.forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    if (!html5QrCode || !isScanning) return;
+                    const targetZoom = Number(btn.getAttribute('data-zoom')) || 1;
+                    try {
+                        const capabilities = html5QrCode.getRunningTrackCapabilities();
+                        const clamped = capabilities && capabilities.zoom
+                            ? Math.min(capabilities.zoom.max, Math.max(capabilities.zoom.min, targetZoom))
+                            : targetZoom;
+                        await html5QrCode.applyVideoConstraints({
+                            advanced: [{ zoom: clamped }]
+                        });
+                        updateZoomButtonsUI(targetZoom);
+                    } catch (e) {
+                        showToast('この端末ではズーム切り替えに対応していません', '⚠️');
+                    }
+                });
+            });
+
+            // Photo capture fallback using html5QrCode.scanFile
+            scanPhotoBtn.addEventListener('click', () => {
+                janFileInput.value = '';
+                janFileInput.click();
+            });
+
+            janFileInput.addEventListener('change', async (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                if (typeof Html5Qrcode === 'undefined') {
+                    showToast('読み取りライブラリの読み込みに失敗しました', '❌');
+                    return;
+                }
+                if (scannerStatusEl) {
+                    scannerStatusEl.textContent = '写真からバーコードを解析中...';
+                }
+                try {
+                    const fileScanner = new Html5Qrcode('qr-reader', {
+                        formatsToSupport: [
+                            Html5QrcodeSupportedFormats.EAN_13,
+                            Html5QrcodeSupportedFormats.EAN_8,
+                            Html5QrcodeSupportedFormats.UPC_A,
+                            Html5QrcodeSupportedFormats.UPC_E
+                        ],
+                        verbose: false
+                    });
+                    const decodedText = await fileScanner.scanFile(file, false);
+                    try { fileScanner.clear(); } catch (_) {}
+                    await handleDecodedJan(decodedText);
+                } catch (err) {
+                    console.warn('写真スキャン失敗:', err);
+                    if (scannerStatusEl) {
+                        scannerStatusEl.textContent = 'バーコードが見つかりませんでした。明るくてピントが合った写真でもう一度お試しください。';
+                    }
+                    showToast('写真から読み取れませんでした。もう一度お試しください', '⚠️');
+                }
+            });
 
             toggleTorchBtn.addEventListener('click', async () => {
                 if (!html5QrCode || !isScanning) return;
@@ -1162,135 +1333,8 @@
                 saveSettings();
             });
 
-            // Event Listeners: Search Helper
-            clearInputBtn.addEventListener('click', () => {
-                productInput.value = '';
-                productInput.focus();
-            });
-
-            copyInputBtn.addEventListener('click', () => {
-                const text = productInput.value.trim();
-                if (!text) {
-                    showToast('コピーするテキストがありません', '⚠️');
-                    return;
-                }
-                // iFrame-safe clipboard copy using execCommand
-                const tempInput = document.createElement('textarea');
-                tempInput.value = text;
-                document.body.appendChild(tempInput);
-                tempInput.select();
-                try {
-                    document.execCommand('copy');
-                    showToast('クリップボードにコピーしました', '✅');
-                } catch (e) {
-                    showToast('コピーに失敗しました', '❌');
-                }
-                document.body.removeChild(tempInput);
-            });
-
-            searchGoogleBtn.addEventListener('click', () => {
-                const q = productInput.value.trim();
-                if (!q) {
-                    showToast('JANコードまたは商品名を入力してください', '⚠️');
-                    productInput.focus();
-                    return;
-                }
-                const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
-                window.open(url, '_blank', 'noopener,noreferrer');
-            });
-
-            searchMercariBtn.addEventListener('click', () => {
-                const q = productInput.value.trim();
-                if (!q) {
-                    showToast('JANコードまたは商品名を入力してください', '⚠️');
-                    productInput.focus();
-                    return;
-                }
-                const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(q)}&status=sold_out`;
-                window.open(url, '_blank', 'noopener,noreferrer');
-            });
-
-            searchAmazonBtn.addEventListener('click', () => {
-                const q = productInput.value.trim();
-                if (!q) {
-                    showToast('JANコードまたは商品名を入力してください', '⚠️');
-                    productInput.focus();
-                    return;
-                }
-                const url = `https://www.amazon.co.jp/s?k=${encodeURIComponent(q)}`;
-                window.open(url, '_blank', 'noopener,noreferrer');
-            });
-
-            openMercariImageBtn.addEventListener('click', () => {
-                showToast('検索バー右端のカメラマークから画像検索できます', '📷');
-                window.open('https://jp.mercari.com/', '_blank', 'noopener,noreferrer');
-            });
-
-            openGoogleLensBtn.addEventListener('click', () => {
-                showToast('検索バー右端のカメラマークからGoogleレンズが使えます', '🔎');
-                // 日本語画面を優先して開くため google.co.jp に hl=ja を付与
-                window.open('https://www.google.co.jp/?hl=ja', '_blank', 'noopener,noreferrer');
-            });
-
-            resetAllInputsBtn.addEventListener('click', () => {
-                productInput.value = '';
-                buyPriceInput.value = '';
-                sellPriceInput.value = '';
-                memoInput.value = '';
-                updateCalculatorUI();
-                showToast('入力欄をリセットしました', '🔄');
-            });
-
-            // Quick Tax / Discount Calculation on Buy Price
-            document.querySelectorAll('.quick-buy-calc-btn').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const currentBuy = Number(buyPriceInput.value) || 0;
-                    if (currentBuy <= 0) {
-                        showToast('先に仕入れ値を入力してください', '⚠️');
-                        buyPriceInput.focus();
-                        return;
-                    }
-                    const mult = Number(btn.getAttribute('data-buy-mult'));
-                    const nextVal = Math.round(currentBuy * mult);
-                    buyPriceInput.value = nextVal;
-                    updateCalculatorUI();
-                    showToast(`${btn.textContent}を適用: ${formatYen(nextVal)}`, '🧮');
-                });
-            });
-
-            // Event Listeners: Calculator & Criteria
-            toggleCriteriaBtn.addEventListener('click', () => {
-                criteriaPanel.classList.toggle('hidden');
-            });
-
-            [buyPriceInput, sellPriceInput].forEach((el) => {
-                el.addEventListener('input', updateCalculatorUI);
-            });
-
-            feeRateInput.addEventListener('input', () => {
-                settings.feeRate = Number(feeRateInput.value) || 0;
-                saveSettings();
-                updateCalculatorUI();
-            });
-
-            packingCostInput.addEventListener('input', () => {
-                settings.packingCost = Number(packingCostInput.value) || 0;
-                saveSettings();
-                updateCalculatorUI();
-            });
-
-            bufferButtons.forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const rate = Number(btn.getAttribute('data-buffer')) || 0;
-                    settings.bufferRate = rate;
-                    saveSettings();
-                    updateBufferButtonsUI(rate);
-                    updateCalculatorUI();
-                });
-            });
-
-            storeInput.addEventListener('input', () => {
-                settings.lastStore = storeInput.value.trim();
+            autoOpenGoogleCheckbox.addEventListener('change', () => {
+                settings.autoOpenGoogle = autoOpenGoogleCheckbox.checked;
                 saveSettings();
             });
 
