@@ -1077,22 +1077,6 @@
                 scannerModal.classList.remove('flex');
             }
 
-            async function handleDecodedJan(decodedText) {
-                const cleaned = String(decodedText || '').trim();
-                if (!cleaned) return;
-                if (navigator.vibrate) {
-                    navigator.vibrate([80, 40, 80]);
-                }
-                productInput.value = cleaned;
-                await stopScanner();
-                showToast(`JAN読み取り完了: ${cleaned}`, '✅');
-
-                if (autoOpenMercariCheckbox && autoOpenMercariCheckbox.checked) {
-                    const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(cleaned)}&status=sold_out`;
-                    window.open(url, '_blank', 'noopener,noreferrer');
-                }
-            }
-
             function updateZoomButtonsUI(activeZoom) {
                 zoomButtons.forEach((btn) => {
                     const isActive = Number(btn.getAttribute('data-zoom')) === Number(activeZoom);
@@ -1239,7 +1223,7 @@
                 } else {
                     showToast(`商品名が未登録でした（JAN: ${cleaned}）`, 'ℹ️');
                     if (autoOpenGoogleCheckbox && autoOpenGoogleCheckbox.checked) {
-                        const url = `https://www.google.com/search?q=${encodeURIComponent(cleaned)}`;
+                        const url = `https://www.google.co.jp/search?hl=ja&q=${encodeURIComponent(cleaned)}`;
                         window.open(url, '_blank', 'noopener,noreferrer');
                     } else if (autoOpenMercariCheckbox && autoOpenMercariCheckbox.checked) {
                         const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(cleaned)}&status=sold_out`;
@@ -1336,6 +1320,116 @@
             autoOpenGoogleCheckbox.addEventListener('change', () => {
                 settings.autoOpenGoogle = autoOpenGoogleCheckbox.checked;
                 saveSettings();
+            });
+
+            // Search & Helper Button Event Listeners
+            clearInputBtn.addEventListener('click', () => {
+                productInput.value = '';
+                productInput.focus();
+            });
+
+            copyInputBtn.addEventListener('click', () => {
+                const text = productInput.value.trim();
+                if (!text) {
+                    showToast('コピーする内容がありません', '⚠️');
+                    return;
+                }
+                const temp = document.createElement('textarea');
+                temp.value = text;
+                document.body.appendChild(temp);
+                temp.select();
+                try {
+                    document.execCommand('copy');
+                    showToast('コピーしました', '📋');
+                } catch (e) {
+                    showToast('コピーに失敗しました', '❌');
+                }
+                document.body.removeChild(temp);
+            });
+
+            searchGoogleBtn.addEventListener('click', () => {
+                const q = productInput.value.trim();
+                if (!q) {
+                    showToast('JANコードまたは商品名を入力してください', '⚠️');
+                    return;
+                }
+                window.open(`https://www.google.co.jp/search?hl=ja&q=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
+            });
+
+            searchMercariBtn.addEventListener('click', () => {
+                const q = productInput.value.trim();
+                if (!q) {
+                    showToast('JANコードまたは商品名を入力してください', '⚠️');
+                    return;
+                }
+                window.open(`https://jp.mercari.com/search?keyword=${encodeURIComponent(q)}&status=sold_out`, '_blank', 'noopener,noreferrer');
+            });
+
+            searchAmazonBtn.addEventListener('click', () => {
+                const q = productInput.value.trim();
+                if (!q) {
+                    showToast('JANコードまたは商品名を入力してください', '⚠️');
+                    return;
+                }
+                window.open(`https://www.amazon.co.jp/s?k=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
+            });
+
+            openMercariImageBtn.addEventListener('click', () => {
+                window.open('https://jp.mercari.com/', '_blank', 'noopener,noreferrer');
+                showToast('メルカリの検索バー右のカメラから検索できます', '📷');
+            });
+
+            openGoogleLensBtn.addEventListener('click', () => {
+                window.open('https://www.google.co.jp/?hl=ja', '_blank', 'noopener,noreferrer');
+                showToast('Google検索バー右のカメラからレンズを使えます', '🔎');
+            });
+
+            resetAllInputsBtn.addEventListener('click', () => {
+                productInput.value = '';
+                buyPriceInput.value = '';
+                sellPriceInput.value = '';
+                memoInput.value = '';
+                updateCalculatorUI();
+                showToast('入力をリセットしました', '🔄');
+            });
+
+            toggleCriteriaBtn.addEventListener('click', () => {
+                criteriaPanel.classList.toggle('hidden');
+            });
+
+            // Calculator Input Listeners
+            [buyPriceInput, sellPriceInput].forEach((el) => {
+                el.addEventListener('input', updateCalculatorUI);
+            });
+
+            feeRateInput.addEventListener('input', () => {
+                settings.feeRate = Number(feeRateInput.value) || 0;
+                saveSettings();
+                updateCalculatorUI();
+            });
+
+            packingCostInput.addEventListener('input', () => {
+                settings.packingCost = Number(packingCostInput.value) || 0;
+                saveSettings();
+                updateCalculatorUI();
+            });
+
+            storeInput.addEventListener('input', () => {
+                settings.lastStore = storeInput.value.trim();
+                saveSettings();
+            });
+
+            document.querySelectorAll('.quick-buy-calc-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const currentBuy = Number(buyPriceInput.value) || 0;
+                    if (currentBuy <= 0) {
+                        showToast('先に仕入れ値を入力してください', '⚠️');
+                        return;
+                    }
+                    const mult = Number(btn.getAttribute('data-buy-mult')) || 1;
+                    buyPriceInput.value = Math.round(currentBuy * mult);
+                    updateCalculatorUI();
+                });
             });
 
             shippingPresetSelect.addEventListener('change', () => {
