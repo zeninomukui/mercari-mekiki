@@ -74,6 +74,9 @@
 </head>
 <body class="bg-appBg text-slate-900 min-h-screen antialiased pb-12">
 
+    <!-- Hidden dedicated container for photo-based JAN decoding (avoids conflict with live camera) -->
+    <div id="qr-file-reader" class="hidden"></div>
+
     <!-- Toast Notification Container (No native alert/confirm) -->
     <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300 opacity-0 pointer-events-none w-[90%] max-w-sm">
         <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center justify-center gap-2 text-sm font-bold">
@@ -225,6 +228,22 @@
                 </div>
             </div>
 
+            <!-- Scan result inline banner (fallback when mobile browsers block auto popup) -->
+            <div id="scan-result-banner" class="hidden bg-sky-50 border border-sky-200 rounded-xl p-3 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                    <p id="scan-result-text" class="text-xs font-bold text-sky-900 leading-snug"></p>
+                    <button id="close-scan-banner-btn" type="button" class="text-sky-500 hover:text-sky-800 text-xs font-bold shrink-0 px-1">✕</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <a id="scan-result-google-link" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold text-center transition">
+                        Googleで開く
+                    </a>
+                    <a id="scan-result-mercari-link" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold text-center transition">
+                        メルカリ売切を開く
+                    </a>
+                </div>
+            </div>
+
             <div class="space-y-1.5 px-1">
                 <label for="auto-open-mercari" class="flex items-center gap-2 text-xs text-slate-600 font-semibold cursor-pointer select-none">
                     <input id="auto-open-mercari" type="checkbox" class="w-4 h-4 rounded accent-rose-600 bg-white border-slate-300">
@@ -354,12 +373,16 @@
                 </div>
             </div>
 
-            <!-- Quick Tax / Discount Calculator Buttons for Buy Price -->
-            <div class="grid grid-cols-4 gap-1.5">
-                <button type="button" data-buy-mult="1.1" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-200 text-xs font-bold transition">税込10%</button>
-                <button type="button" data-buy-mult="0.8" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 text-xs font-bold transition">20%引</button>
-                <button type="button" data-buy-mult="0.7" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 text-xs font-bold transition">30%引</button>
-                <button type="button" data-buy-mult="0.5" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 border border-rose-200 text-xs font-bold transition">半額</button>
+            <!-- Quick Tax / Discount Calculator Buttons for Buy Price (non-compounding from original price) -->
+            <div class="space-y-1">
+                <div class="grid grid-cols-5 gap-1.5">
+                    <button type="button" data-buy-mult="1" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-white hover:bg-slate-100 active:scale-95 text-slate-600 border border-slate-300 text-xs font-bold transition">元値</button>
+                    <button type="button" data-buy-mult="1.1" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-200 text-xs font-bold transition">税込10%</button>
+                    <button type="button" data-buy-mult="0.8" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 text-xs font-bold transition">20%引</button>
+                    <button type="button" data-buy-mult="0.7" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 text-xs font-bold transition">30%引</button>
+                    <button type="button" data-buy-mult="0.5" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 border border-rose-200 text-xs font-bold transition">半額</button>
+                </div>
+                <p id="base-buy-note" class="hidden text-[10px] text-slate-400 px-1"></p>
             </div>
 
             <!-- Fee Rate & Shipping Inputs -->
@@ -484,6 +507,12 @@
                 />
             </div>
 
+            <!-- Explicit Purchased Toggle Before Adding -->
+            <label for="add-as-purchased" class="flex items-center gap-2 text-xs text-slate-600 font-semibold cursor-pointer select-none px-1">
+                <input id="add-as-purchased" type="checkbox" class="w-4 h-4 rounded accent-emerald-600 bg-white border-slate-300">
+                仕入済として追加する（今月の仕入れ予算に反映）
+            </label>
+
             <!-- Save to History Button -->
             <button id="add-history-btn" class="w-full py-3.5 px-4 rounded-xl bg-goGreen hover:bg-green-700 active:scale-[0.98] text-white font-black text-base shadow-sm flex items-center justify-center gap-2 transition">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -500,9 +529,10 @@
                     <span class="inline-block w-2 h-2 rounded-full bg-amber-500"></span>
                     3. 利益目標・仕入れ予算 &amp; 台帳
                 </h2>
+                <span id="current-month-badge" class="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full"></span>
             </div>
 
-            <!-- Monthly Purchase Budget Progress Bar (Subtracts purchased items) -->
+            <!-- Monthly Purchase Budget Progress Bar (Subtracts current month's purchased items) -->
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
                 <div class="flex items-center justify-between gap-2 text-xs">
                     <span class="text-slate-600 font-bold">今月の仕入れ予算 残り</span>
@@ -528,10 +558,10 @@
                 </div>
             </div>
 
-            <!-- Goal Progress Bar -->
+            <!-- Goal Progress Bar (current month's purchased/GO items) -->
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
                 <div class="flex items-center justify-between gap-2 text-xs">
-                    <span class="text-slate-600 font-bold">仕入済 / 買い 合計見込み利益</span>
+                    <span class="text-slate-600 font-bold">今月の仕入済 / 買い 見込み利益</span>
                     <div class="flex items-center gap-1">
                         <label for="daily-goal-input" class="text-slate-500 font-semibold">目標:</label>
                         <div class="relative">
@@ -554,17 +584,23 @@
                 </div>
             </div>
 
-            <!-- CSV Export & Clear History Actions -->
-            <div class="flex gap-2">
-                <button id="export-csv-btn" class="flex-1 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-extrabold text-sm shadow-sm flex items-center justify-center gap-2 transition">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-                    </svg>
-                    古物商台帳用CSVを出力
-                </button>
-                <button id="clear-history-btn" title="履歴を全削除" class="py-3 px-3.5 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-200 hover:border-red-300 text-slate-600 hover:text-red-600 text-xs font-bold transition shrink-0">
-                    全削除
-                </button>
+            <!-- CSV Export Filter & Actions -->
+            <div class="space-y-2">
+                <label for="csv-purchased-only" class="flex items-center gap-2 text-xs text-slate-600 font-semibold cursor-pointer select-none px-1">
+                    <input id="csv-purchased-only" type="checkbox" checked class="w-4 h-4 rounded accent-slate-900 bg-white border-slate-300">
+                    古物商台帳用：「仕入済」のみCSV出力（OFFで全件）
+                </label>
+                <div class="flex gap-2">
+                    <button id="export-csv-btn" class="flex-1 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-extrabold text-sm shadow-sm flex items-center justify-center gap-2 transition">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                        </svg>
+                        古物商台帳用CSVを出力
+                    </button>
+                    <button id="clear-history-btn" title="履歴を全削除" class="py-3 px-3.5 rounded-xl bg-slate-100 hover:bg-red-50 border border-slate-200 hover:border-red-300 text-slate-600 hover:text-red-600 text-xs font-bold transition shrink-0">
+                        全削除
+                    </button>
+                </div>
             </div>
 
             <!-- Saved History List -->
@@ -607,7 +643,8 @@
                 bufferRate: 10,
                 lastStore: '',
                 autoOpenMercari: false,
-                autoOpenGoogle: true
+                autoOpenGoogle: true,
+                csvPurchasedOnly: true
             };
 
             let historyItems = [];
@@ -615,6 +652,7 @@
             let html5QrCode = null;
             let isScanning = false;
             let isTorchOn = false;
+            let baseBuyPrice = null; // Stores original sticker price to avoid compounding discounts
 
             // DOM References
             const openScannerBtn = document.getElementById('open-scanner-btn');
@@ -636,6 +674,11 @@
             const productInput = document.getElementById('product-input');
             const clearInputBtn = document.getElementById('clear-input-btn');
             const copyInputBtn = document.getElementById('copy-input-btn');
+            const scanResultBanner = document.getElementById('scan-result-banner');
+            const scanResultText = document.getElementById('scan-result-text');
+            const closeScanBannerBtn = document.getElementById('close-scan-banner-btn');
+            const scanResultGoogleLink = document.getElementById('scan-result-google-link');
+            const scanResultMercariLink = document.getElementById('scan-result-mercari-link');
             const searchGoogleBtn = document.getElementById('search-google-btn');
             const searchMercariBtn = document.getElementById('search-mercari-btn');
             const searchAmazonBtn = document.getElementById('search-amazon-btn');
@@ -645,6 +688,7 @@
 
             const buyPriceInput = document.getElementById('buy-price');
             const sellPriceInput = document.getElementById('sell-price');
+            const baseBuyNoteEl = document.getElementById('base-buy-note');
             const feeRateInput = document.getElementById('fee-rate');
             const shippingPresetSelect = document.getElementById('shipping-preset');
             const shippingCostInput = document.getElementById('shipping-cost');
@@ -652,6 +696,7 @@
             const bufferButtons = document.querySelectorAll('.buffer-btn');
             const storeInput = document.getElementById('store-input');
             const memoInput = document.getElementById('memo-input');
+            const addAsPurchasedCheckbox = document.getElementById('add-as-purchased');
 
             const toggleCriteriaBtn = document.getElementById('toggle-criteria-btn');
             const criteriaPanel = document.getElementById('criteria-panel');
@@ -670,6 +715,7 @@
             const calcGoTargetEl = document.getElementById('calc-go-target');
             const addHistoryBtn = document.getElementById('add-history-btn');
 
+            const currentMonthBadgeEl = document.getElementById('current-month-badge');
             const monthlyBudgetInput = document.getElementById('monthly-budget-input');
             const budgetRemainingAmountEl = document.getElementById('budget-remaining-amount');
             const budgetUsedAmountEl = document.getElementById('budget-used-amount');
@@ -682,6 +728,7 @@
             const goalRemainingEl = document.getElementById('goal-remaining');
             const goalProgressBar = document.getElementById('goal-progress-bar');
 
+            const csvPurchasedOnlyCheckbox = document.getElementById('csv-purchased-only');
             const exportCsvBtn = document.getElementById('export-csv-btn');
             const clearHistoryBtn = document.getElementById('clear-history-btn');
             const historyListEl = document.getElementById('history-list');
@@ -709,7 +756,7 @@
                     toastEl.classList.remove('opacity-100');
                     toastEl.classList.add('opacity-0', 'pointer-events-none');
                     setTimeout(() => toastEl.classList.add('hidden'), 300);
-                }, 2200);
+                }, 2400);
             }
 
             // Utility: Custom Confirm Modal
@@ -750,6 +797,18 @@
                 return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
             }
 
+            // Utility: Check if history date string (YYYY/MM/...) matches current year & month
+            function getCurrentMonthPrefix() {
+                const now = new Date();
+                const pad = (v) => String(v).padStart(2, '0');
+                return `${now.getFullYear()}/${pad(now.getMonth() + 1)}/`;
+            }
+
+            function isInCurrentMonth(item) {
+                if (!item || !item.date) return false;
+                return String(item.date).startsWith(getCurrentMonthPrefix());
+            }
+
             // Load Settings & History from localStorage
             function loadState() {
                 try {
@@ -783,6 +842,9 @@
                 }
                 if (autoOpenGoogleCheckbox) {
                     autoOpenGoogleCheckbox.checked = Boolean(settings.autoOpenGoogle);
+                }
+                if (csvPurchasedOnlyCheckbox) {
+                    csvPurchasedOnlyCheckbox.checked = settings.csvPurchasedOnly !== false;
                 }
             }
 
@@ -914,10 +976,15 @@
 
             // Render Budget, Goal Progress & History List
             function renderHistoryAndGoal() {
+                const now = new Date();
+                if (currentMonthBadgeEl) {
+                    currentMonthBadgeEl.textContent = `${now.getFullYear()}年${now.getMonth() + 1}月分`;
+                }
+
                 const budget = Math.max(1, Number(settings.monthlyBudget) || 100000);
-                // Sum purchase cost of items marked as purchased (仕入済)
+                // Sum purchase cost of CURRENT MONTH's items marked as purchased (仕入済)
                 const usedBudget = historyItems.reduce((sum, item) => {
-                    if (item.purchased) {
+                    if (item.purchased && isInCurrentMonth(item)) {
                         return sum + (Number(item.buy) || 0);
                     }
                     return sum;
@@ -942,9 +1009,9 @@
                 }
 
                 const goal = Math.max(1, Number(settings.dailyGoal) || 10000);
-                // Sum profits of items marked as purchased (仕入済) or judged GO
+                // Sum profits of CURRENT MONTH's items marked as purchased (仕入済) or judged GO
                 const activeProfit = historyItems.reduce((sum, item) => {
-                    if (item.purchased || item.judgmentKey === 'GO') {
+                    if (isInCurrentMonth(item) && (item.purchased || item.judgmentKey === 'GO')) {
                         return sum + (Number(item.profit) || 0);
                     }
                     return sum;
@@ -1018,10 +1085,10 @@
                                     ${Number(item.packing) > 0 ? `<span>梱包: ${formatYen(item.packing)}</span>` : ''}
                                 </div>
                                 <div class="flex items-center gap-1.5 shrink-0">
-                                    <button data-action="toggle-status" data-id="${item.id}" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${statusBtnStyle}">
+                                    <button data-action="toggle-status" data-id="${escapeHtml(item.id)}" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${statusBtnStyle}">
                                         ${statusLabel}
                                     </button>
-                                    <button data-action="delete" data-id="${item.id}" title="削除" class="p-1.5 rounded-lg bg-white hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 transition">
+                                    <button data-action="delete" data-id="${escapeHtml(item.id)}" title="削除" class="p-1.5 rounded-lg bg-white hover:bg-red-50 text-slate-400 hover:text-red-600 border border-slate-200 transition">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                                         </svg>
@@ -1053,7 +1120,7 @@
                 scannerErrorEl.classList.add('hidden');
             }
 
-            async function stopScanner() {
+            async function stopScanner(hideModal = true) {
                 if (html5QrCode && isScanning) {
                     try {
                         await html5QrCode.stop();
@@ -1073,8 +1140,10 @@
                 zoomControlsEl.classList.add('hidden');
                 zoomControlsEl.classList.remove('flex');
                 torchLabel.textContent = 'ライト ON';
-                scannerModal.classList.add('hidden');
-                scannerModal.classList.remove('flex');
+                if (hideModal) {
+                    scannerModal.classList.add('hidden');
+                    scannerModal.classList.remove('flex');
+                }
             }
 
             function updateZoomButtonsUI(activeZoom) {
@@ -1202,6 +1271,14 @@
                 return null;
             }
 
+            function showScanResultBanner(query, message) {
+                const encoded = encodeURIComponent(query);
+                scanResultText.textContent = message;
+                scanResultGoogleLink.href = `https://www.google.co.jp/search?hl=ja&q=${encoded}`;
+                scanResultMercariLink.href = `https://jp.mercari.com/search?keyword=${encoded}&status=sold_out`;
+                scanResultBanner.classList.remove('hidden');
+            }
+
             async function handleDecodedJan(decodedText) {
                 const cleaned = String(decodedText || '').trim();
                 if (!cleaned) return;
@@ -1209,19 +1286,21 @@
                     navigator.vibrate([80, 40, 80]);
                 }
                 productInput.value = cleaned;
-                await stopScanner();
+                await stopScanner(true);
                 showToast(`商品名を検索中... (${cleaned})`, '🔎');
 
                 const productName = await lookupProductNameByJan(cleaned);
                 if (productName) {
                     productInput.value = productName;
                     showToast(`商品名を取得: ${productName}`, '✅');
+                    showScanResultBanner(productName, `取得成功：${productName}（自動で開かない場合は下をタップ）`);
                     if (autoOpenMercariCheckbox && autoOpenMercariCheckbox.checked) {
                         const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(productName)}&status=sold_out`;
                         window.open(url, '_blank', 'noopener,noreferrer');
                     }
                 } else {
                     showToast(`商品名が未登録でした（JAN: ${cleaned}）`, 'ℹ️');
+                    showScanResultBanner(cleaned, `未登録JAN（${cleaned}）：自動で開かない場合は下をタップ`);
                     if (autoOpenGoogleCheckbox && autoOpenGoogleCheckbox.checked) {
                         const url = `https://www.google.co.jp/search?hl=ja&q=${encodeURIComponent(cleaned)}`;
                         window.open(url, '_blank', 'noopener,noreferrer');
@@ -1235,8 +1314,9 @@
             // Event Listeners: Scanner
             openScannerBtn.addEventListener('click', startScanner);
             retryScannerBtn.addEventListener('click', startScanner);
-            closeScannerBtn.addEventListener('click', stopScanner);
-            stopScannerBtn.addEventListener('click', stopScanner);
+            closeScannerBtn.addEventListener('click', () => stopScanner(true));
+            stopScannerBtn.addEventListener('click', () => stopScanner(true));
+            closeScanBannerBtn.addEventListener('click', () => scanResultBanner.classList.add('hidden'));
 
             // Zoom button handlers
             zoomButtons.forEach((btn) => {
@@ -1258,8 +1338,9 @@
                 });
             });
 
-            // Photo capture fallback using html5QrCode.scanFile
-            scanPhotoBtn.addEventListener('click', () => {
+            // Photo capture fallback using dedicated hidden container (#qr-file-reader)
+            scanPhotoBtn.addEventListener('click', async () => {
+                await stopScanner(false); // Stop live camera first to prevent device conflicts
                 janFileInput.value = '';
                 janFileInput.click();
             });
@@ -1274,20 +1355,21 @@
                 if (scannerStatusEl) {
                     scannerStatusEl.textContent = '写真からバーコードを解析中...';
                 }
+                const fileScanner = new Html5Qrcode('qr-file-reader', {
+                    formatsToSupport: [
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8,
+                        Html5QrcodeSupportedFormats.UPC_A,
+                        Html5QrcodeSupportedFormats.UPC_E
+                    ],
+                    verbose: false
+                });
                 try {
-                    const fileScanner = new Html5Qrcode('qr-reader', {
-                        formatsToSupport: [
-                            Html5QrcodeSupportedFormats.EAN_13,
-                            Html5QrcodeSupportedFormats.EAN_8,
-                            Html5QrcodeSupportedFormats.UPC_A,
-                            Html5QrcodeSupportedFormats.UPC_E
-                        ],
-                        verbose: false
-                    });
                     const decodedText = await fileScanner.scanFile(file, false);
                     try { fileScanner.clear(); } catch (_) {}
                     await handleDecodedJan(decodedText);
                 } catch (err) {
+                    try { fileScanner.clear(); } catch (_) {}
                     console.warn('写真スキャン失敗:', err);
                     if (scannerStatusEl) {
                         scannerStatusEl.textContent = 'バーコードが見つかりませんでした。明るくてピントが合った写真でもう一度お試しください。';
@@ -1298,16 +1380,15 @@
 
             toggleTorchBtn.addEventListener('click', async () => {
                 if (!html5QrCode || !isScanning) return;
+                const nextState = !isTorchOn;
                 try {
-                    isTorchOn = !isTorchOn;
                     await html5QrCode.applyVideoConstraints({
-                        advanced: [{ torch: isTorchOn }]
+                        advanced: [{ torch: nextState }]
                     });
+                    isTorchOn = nextState;
                     torchLabel.textContent = isTorchOn ? 'ライト OFF' : 'ライト ON';
                 } catch (e) {
                     console.warn('ライト切替エラー:', e);
-                    isTorchOn = !isTorchOn;
-                    torchLabel.textContent = isTorchOn ? 'ライト OFF' : 'ライト ON';
                     showToast('ライトの切り替えに対応していません', '⚠️');
                 }
             });
@@ -1322,17 +1403,32 @@
                 saveSettings();
             });
 
+            csvPurchasedOnlyCheckbox.addEventListener('change', () => {
+                settings.csvPurchasedOnly = csvPurchasedOnlyCheckbox.checked;
+                saveSettings();
+            });
+
             // Search & Helper Button Event Listeners
             clearInputBtn.addEventListener('click', () => {
                 productInput.value = '';
+                scanResultBanner.classList.add('hidden');
                 productInput.focus();
             });
 
-            copyInputBtn.addEventListener('click', () => {
+            copyInputBtn.addEventListener('click', async () => {
                 const text = productInput.value.trim();
                 if (!text) {
                     showToast('コピーする内容がありません', '⚠️');
                     return;
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        showToast('コピーしました', '📋');
+                        return;
+                    } catch (_) {
+                        // Fall through to execCommand fallback
+                    }
                 }
                 const temp = document.createElement('textarea');
                 temp.value = text;
@@ -1389,6 +1485,10 @@
                 buyPriceInput.value = '';
                 sellPriceInput.value = '';
                 memoInput.value = '';
+                addAsPurchasedCheckbox.checked = false;
+                baseBuyPrice = null;
+                baseBuyNoteEl.classList.add('hidden');
+                scanResultBanner.classList.add('hidden');
                 updateCalculatorUI();
                 showToast('入力をリセットしました', '🔄');
             });
@@ -1398,9 +1498,14 @@
             });
 
             // Calculator Input Listeners
-            [buyPriceInput, sellPriceInput].forEach((el) => {
-                el.addEventListener('input', updateCalculatorUI);
+            buyPriceInput.addEventListener('input', () => {
+                const val = Number(buyPriceInput.value);
+                baseBuyPrice = Number.isFinite(val) && val > 0 ? val : null;
+                baseBuyNoteEl.classList.add('hidden');
+                updateCalculatorUI();
             });
+
+            sellPriceInput.addEventListener('input', updateCalculatorUI);
 
             feeRateInput.addEventListener('input', () => {
                 settings.feeRate = Number(feeRateInput.value) || 0;
@@ -1422,12 +1527,21 @@
             document.querySelectorAll('.quick-buy-calc-btn').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     const currentBuy = Number(buyPriceInput.value) || 0;
-                    if (currentBuy <= 0) {
-                        showToast('先に仕入れ値を入力してください', '⚠️');
-                        return;
+                    if (baseBuyPrice === null) {
+                        if (currentBuy <= 0) {
+                            showToast('先に仕入れ値を入力してください', '⚠️');
+                            return;
+                        }
+                        baseBuyPrice = currentBuy;
                     }
                     const mult = Number(btn.getAttribute('data-buy-mult')) || 1;
-                    buyPriceInput.value = Math.round(currentBuy * mult);
+                    buyPriceInput.value = Math.round(baseBuyPrice * mult);
+                    if (mult === 1) {
+                        baseBuyNoteEl.classList.add('hidden');
+                    } else {
+                        baseBuyNoteEl.textContent = `元値 ${formatYen(baseBuyPrice)} から計算中（「元値」ボタンで戻せます）`;
+                        baseBuyNoteEl.classList.remove('hidden');
+                    }
                     updateCalculatorUI();
                 });
             });
@@ -1492,13 +1606,13 @@
                     margin: Number(calc.margin.toFixed(1)),
                     judgmentKey: calc.judgmentKey,
                     judgmentLabel: calc.judgmentLabel,
-                    purchased: calc.judgmentKey === 'GO'
+                    purchased: addAsPurchasedCheckbox.checked
                 };
 
                 historyItems.unshift(newItem);
                 saveHistory();
                 renderHistoryAndGoal();
-                showToast('履歴に追加しました', '✅');
+                showToast(newItem.purchased ? '仕入済として履歴に追加しました' : '履歴に追加しました', '✅');
             });
 
             // Event Listener: Monthly Budget & Goal Input
@@ -1554,18 +1668,25 @@
 
             // Export UTF-8 with BOM CSV for Kobutsusho Ledger
             exportCsvBtn.addEventListener('click', () => {
-                if (historyItems.length === 0) {
-                    showToast('出力する履歴データがありません', '⚠️');
+                const onlyPurchased = csvPurchasedOnlyCheckbox ? csvPurchasedOnlyCheckbox.checked : true;
+                const targetItems = onlyPurchased
+                    ? historyItems.filter(item => item.purchased)
+                    : historyItems;
+
+                if (targetItems.length === 0) {
+                    showToast(onlyPurchased ? '「仕入済」の履歴データがありません' : '出力する履歴データがありません', '⚠️');
                     return;
                 }
-                const headers = ['日時', 'JAN/商品名', '仕入れ先・店舗', '仕入れ値', '想定売り値', 'バッファ(%)', '手数料', '送料', '梱包資材費', '見込み利益', '利益率', '判定', 'メモ'];
+
+                const headers = ['日時', 'ステータス', 'JAN/商品名', '仕入れ先・店舗', '仕入れ値', '想定売り値', 'バッファ(%)', '手数料', '送料', '梱包資材費', '見込み利益', '利益率', '判定', 'メモ'];
                 const csvEscape = (val) => {
                     const str = String(val ?? '');
                     return `"${str.replace(/"/g, '""')}"`;
                 };
 
-                const rows = historyItems.map((item) => [
+                const rows = targetItems.map((item) => [
                     csvEscape(item.date),
+                    csvEscape(item.purchased ? '仕入済' : '未仕入'),
                     csvEscape(item.name),
                     csvEscape(item.store || ''),
                     item.buy,
@@ -1586,7 +1707,8 @@
 
                 const now = new Date();
                 const pad = (v) => String(v).padStart(2, '0');
-                const fileName = `古物商台帳_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.csv`;
+                const suffix = onlyPurchased ? '_仕入済' : '_全件';
+                const fileName = `古物商台帳${suffix}_${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.csv`;
 
                 const link = document.createElement('a');
                 link.href = url;
@@ -1596,7 +1718,7 @@
                 document.body.removeChild(link);
                 URL.revokeObjectURL(url);
 
-                showToast('CSVファイルを出力しました', '📥');
+                showToast(`${targetItems.length}件をCSV出力しました`, '📥');
             });
 
             // Initialize App
