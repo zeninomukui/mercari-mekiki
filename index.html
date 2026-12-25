@@ -234,12 +234,15 @@
                     <p id="scan-result-text" class="text-xs font-bold text-sky-900 leading-snug"></p>
                     <button id="close-scan-banner-btn" type="button" class="text-sky-500 hover:text-sky-800 text-xs font-bold shrink-0 px-1">✕</button>
                 </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <a id="scan-result-google-link" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold text-center transition">
+                <div class="grid grid-cols-3 gap-1.5">
+                    <a id="scan-result-google-link" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold text-center transition">
                         Googleで開く
                     </a>
-                    <a id="scan-result-mercari-link" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold text-center transition">
-                        メルカリ売切を開く
+                    <a id="scan-result-mercari-link" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold text-center transition">
+                        メルカリ売切
+                    </a>
+                    <a id="scan-result-amazon-link" href="#" target="_blank" rel="noopener noreferrer" class="py-2 px-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold text-center transition">
+                        Amazonで開く
                     </a>
                 </div>
             </div>
@@ -653,6 +656,7 @@
             let isScanning = false;
             let isTorchOn = false;
             let baseBuyPrice = null; // Stores original sticker price to avoid compounding discounts
+            let lastScannedJan = ''; // Stores original JAN code even after auto-converting to product name
 
             // DOM References
             const openScannerBtn = document.getElementById('open-scanner-btn');
@@ -679,6 +683,7 @@
             const closeScanBannerBtn = document.getElementById('close-scan-banner-btn');
             const scanResultGoogleLink = document.getElementById('scan-result-google-link');
             const scanResultMercariLink = document.getElementById('scan-result-mercari-link');
+            const scanResultAmazonLink = document.getElementById('scan-result-amazon-link');
             const searchGoogleBtn = document.getElementById('search-google-btn');
             const searchMercariBtn = document.getElementById('search-mercari-btn');
             const searchAmazonBtn = document.getElementById('search-amazon-btn');
@@ -1062,7 +1067,20 @@
                                         <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${badgeStyle}">${escapeHtml(item.judgmentLabel)}</span>
                                         <span class="text-[10px] text-slate-400">${escapeHtml(item.date)}</span>
                                     </div>
-                                    <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name || '名称未入力')}</p>
+                                    ${(() => {
+                                        const rawName = item.name || '名称未入力';
+                                        const amazonQuery = item.jan || (rawName !== '名称未入力' ? rawName : '');
+                                        if (!amazonQuery) {
+                                            return `<p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(rawName)}</p>`;
+                                        }
+                                        const amazonUrl = `https://www.amazon.co.jp/s?k=${encodeURIComponent(amazonQuery)}`;
+                                        return `
+                                            <a href="${amazonUrl}" target="_blank" rel="noopener noreferrer" title="Amazonで検索" class="block text-sm font-bold text-slate-900 hover:text-sky-600 hover:underline truncate transition">
+                                                ${escapeHtml(rawName)} <span class="text-[10px] font-normal text-sky-600">↗</span>
+                                            </a>
+                                            ${item.jan && item.jan !== rawName ? `<a href="https://www.amazon.co.jp/s?k=${encodeURIComponent(item.jan)}" target="_blank" rel="noopener noreferrer" class="inline-block text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 mt-0.5 hover:bg-amber-100 transition">JAN: ${escapeHtml(item.jan)} (Amazon ↗)</a>` : ''}
+                                        `;
+                                    })()}
                                     ${(item.store || item.memo) ? `
                                         <p class="text-[11px] text-slate-500 mt-0.5 truncate">
                                             ${item.store ? `<span>📍${escapeHtml(item.store)}</span>` : ''}
@@ -1271,11 +1289,15 @@
                 return null;
             }
 
-            function showScanResultBanner(query, message) {
+            function showScanResultBanner(query, message, janForAmazon = '') {
                 const encoded = encodeURIComponent(query);
+                const amazonEncoded = encodeURIComponent(janForAmazon || query);
                 scanResultText.textContent = message;
                 scanResultGoogleLink.href = `https://www.google.co.jp/search?hl=ja&q=${encoded}`;
                 scanResultMercariLink.href = `https://jp.mercari.com/search?keyword=${encoded}&status=sold_out`;
+                if (scanResultAmazonLink) {
+                    scanResultAmazonLink.href = `https://www.amazon.co.jp/s?k=${amazonEncoded}`;
+                }
                 scanResultBanner.classList.remove('hidden');
             }
 
@@ -1285,6 +1307,7 @@
                 if (navigator.vibrate) {
                     navigator.vibrate([80, 40, 80]);
                 }
+                lastScannedJan = cleaned;
                 productInput.value = cleaned;
                 await stopScanner(true);
                 showToast(`商品名を検索中... (${cleaned})`, '🔎');
@@ -1293,14 +1316,14 @@
                 if (productName) {
                     productInput.value = productName;
                     showToast(`商品名を取得: ${productName}`, '✅');
-                    showScanResultBanner(productName, `取得成功：${productName}（自動で開かない場合は下をタップ）`);
+                    showScanResultBanner(productName, `取得成功：${productName}（自動で開かない場合は下をタップ）`, cleaned);
                     if (autoOpenMercariCheckbox && autoOpenMercariCheckbox.checked) {
                         const url = `https://jp.mercari.com/search?keyword=${encodeURIComponent(productName)}&status=sold_out`;
                         window.open(url, '_blank', 'noopener,noreferrer');
                     }
                 } else {
                     showToast(`商品名が未登録でした（JAN: ${cleaned}）`, 'ℹ️');
-                    showScanResultBanner(cleaned, `未登録JAN（${cleaned}）：自動で開かない場合は下をタップ`);
+                    showScanResultBanner(cleaned, `未登録JAN（${cleaned}）：自動で開かない場合は下をタップ`, cleaned);
                     if (autoOpenGoogleCheckbox && autoOpenGoogleCheckbox.checked) {
                         const url = `https://www.google.co.jp/search?hl=ja&q=${encodeURIComponent(cleaned)}`;
                         window.open(url, '_blank', 'noopener,noreferrer');
@@ -1310,6 +1333,13 @@
                     }
                 }
             }
+
+            productInput.addEventListener('input', () => {
+                const val = productInput.value.trim();
+                if (/^\d{8,14}$/.test(val)) {
+                    lastScannedJan = val;
+                }
+            });
 
             // Event Listeners: Scanner
             openScannerBtn.addEventListener('click', startScanner);
@@ -1411,6 +1441,7 @@
             // Search & Helper Button Event Listeners
             clearInputBtn.addEventListener('click', () => {
                 productInput.value = '';
+                lastScannedJan = '';
                 scanResultBanner.classList.add('hidden');
                 productInput.focus();
             });
@@ -1482,6 +1513,7 @@
 
             resetAllInputsBtn.addEventListener('click', () => {
                 productInput.value = '';
+                lastScannedJan = '';
                 buyPriceInput.value = '';
                 sellPriceInput.value = '';
                 memoInput.value = '';
@@ -1590,10 +1622,13 @@
                     return;
                 }
 
+                const currentName = productInput.value.trim() || '名称未入力';
+                const detectedJan = /^\d{8,14}$/.test(currentName) ? currentName : lastScannedJan;
                 const newItem = {
                     id: String(Date.now()),
                     date: formatDate(new Date()),
-                    name: productInput.value.trim() || '名称未入力',
+                    name: currentName,
+                    jan: detectedJan,
                     store: storeInput.value.trim(),
                     memo: memoInput.value.trim(),
                     buy: calc.buy,
