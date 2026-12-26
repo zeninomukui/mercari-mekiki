@@ -389,9 +389,9 @@
             </div>
 
             <!-- Fee Rate & Shipping Inputs -->
-            <div class="grid grid-cols-12 gap-2.5">
-                <div class="col-span-4">
-                    <label for="fee-rate" class="block text-xs font-bold text-slate-700 mb-1.5">手数料率</label>
+            <div class="grid grid-cols-12 gap-2">
+                <div class="col-span-3 sm:col-span-4 min-w-0">
+                    <label for="fee-rate" class="block text-xs font-bold text-slate-700 mb-1.5 truncate">手数料率</label>
                     <div class="relative">
                         <input
                             id="fee-rate"
@@ -400,15 +400,15 @@
                             value="10"
                             min="0"
                             max="100"
-                            class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 outline-none pr-7"
+                            class="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl pl-2.5 pr-6 py-2.5 text-sm font-bold text-slate-900 outline-none"
                         />
-                        <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">%</span>
+                        <span class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">%</span>
                     </div>
                 </div>
-                <div class="col-span-8">
-                    <label for="shipping-preset" class="block text-xs font-bold text-slate-700 mb-1.5">送料 (プリセット / カスタム)</label>
-                    <div class="flex gap-2">
-                        <select id="shipping-preset" class="flex-1 bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-2.5 py-2.5 text-sm font-bold text-slate-900 outline-none">
+                <div class="col-span-9 sm:col-span-8 min-w-0">
+                    <label for="shipping-preset" class="block text-xs font-bold text-slate-700 mb-1.5 truncate">送料 (プリセット / カスタム)</label>
+                    <div class="flex gap-1.5 min-w-0">
+                        <select id="shipping-preset" class="flex-1 min-w-0 bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-2 py-2.5 text-xs sm:text-sm font-bold text-slate-900 outline-none truncate">
                             <option value="210">ネコポス ¥210</option>
                             <option value="215">ゆうパケットポスト ¥215</option>
                             <option value="450">宅急便コンパクト ¥450</option>
@@ -422,7 +422,7 @@
                             type="number"
                             inputmode="numeric"
                             value="210"
-                            class="w-20 bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-2 py-2.5 text-sm font-bold text-slate-900 text-right outline-none"
+                            class="w-16 sm:w-20 shrink-0 bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-2 py-2.5 text-sm font-bold text-slate-900 text-right outline-none"
                         />
                     </div>
                 </div>
