@@ -376,18 +376,6 @@
                 </div>
             </div>
 
-            <!-- Quick Tax / Discount Calculator Buttons for Buy Price (non-compounding from original price) -->
-            <div class="space-y-1">
-                <div class="grid grid-cols-5 gap-1.5">
-                    <button type="button" data-buy-mult="1" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-white hover:bg-slate-100 active:scale-95 text-slate-600 border border-slate-300 text-xs font-bold transition">元値</button>
-                    <button type="button" data-buy-mult="1.1" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 border border-slate-200 text-xs font-bold transition">税込10%</button>
-                    <button type="button" data-buy-mult="0.8" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 text-xs font-bold transition">20%引</button>
-                    <button type="button" data-buy-mult="0.7" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 text-xs font-bold transition">30%引</button>
-                    <button type="button" data-buy-mult="0.5" class="quick-buy-calc-btn py-2 px-1 rounded-lg bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 border border-rose-200 text-xs font-bold transition">半額</button>
-                </div>
-                <p id="base-buy-note" class="hidden text-[10px] text-slate-400 px-1"></p>
-            </div>
-
             <!-- Fee Rate & Shipping Inputs -->
             <div class="grid grid-cols-12 gap-2">
                 <div class="col-span-3 sm:col-span-4 min-w-0">
@@ -409,19 +397,24 @@
                     <label for="shipping-preset" class="block text-xs font-bold text-slate-700 mb-1.5 truncate">送料 (プリセット / カスタム)</label>
                     <div class="flex gap-1.5 min-w-0">
                         <select id="shipping-preset" class="flex-1 min-w-0 bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-2 py-2.5 text-xs sm:text-sm font-bold text-slate-900 outline-none truncate">
-                            <option value="210">ネコポス ¥210</option>
-                            <option value="215">ゆうパケットポスト ¥215</option>
-                            <option value="450">宅急便コンパクト ¥450</option>
-                            <option value="750">宅急便60 ¥750</option>
-                            <option value="850">宅急便80 ¥850</option>
-                            <option value="1050">宅急便100 ¥1,050</option>
+                            <option value="160">ゆうパケットポストmini ¥160</option>
+                            <option value="215" selected>ゆうパケットポスト ¥215</option>
+                            <option value="230">ゆうパケット ¥230</option>
+                            <option value="455">ゆうパケットプラス ¥455</option>
+                            <option value="770">ゆうパック60 ¥770</option>
+                            <option value="870">ゆうパック80 ¥870</option>
+                            <option value="1070">ゆうパック100 ¥1,070</option>
+                            <option value="1200">ゆうパック120 ¥1,200</option>
+                            <option value="1450">ゆうパック140 ¥1,450</option>
+                            <option value="1700">ゆうパック160 ¥1,700</option>
+                            <option value="1900">ゆうパック170 ¥1,900</option>
                             <option value="custom">手入力</option>
                         </select>
                         <input
                             id="shipping-cost"
                             type="number"
                             inputmode="numeric"
-                            value="210"
+                            value="215"
                             class="w-16 sm:w-20 shrink-0 bg-slate-50 border border-slate-300 focus:bg-white focus:border-slate-900 rounded-xl px-2 py-2.5 text-sm font-bold text-slate-900 text-right outline-none"
                         />
                     </div>
@@ -640,8 +633,8 @@
                 goMargin: 20,
                 pendingProfit: 500,
                 feeRate: 10,
-                shippingPreset: '210',
-                shippingCost: 210,
+                shippingPreset: '215',
+                shippingCost: 215,
                 packingCost: 50,
                 bufferRate: 10,
                 lastStore: '',
@@ -655,7 +648,6 @@
             let html5QrCode = null;
             let isScanning = false;
             let isTorchOn = false;
-            let baseBuyPrice = null; // Stores original sticker price to avoid compounding discounts
             let lastScannedJan = ''; // Stores original JAN code even after auto-converting to product name
 
             // DOM References
@@ -693,7 +685,6 @@
 
             const buyPriceInput = document.getElementById('buy-price');
             const sellPriceInput = document.getElementById('sell-price');
-            const baseBuyNoteEl = document.getElementById('base-buy-note');
             const feeRateInput = document.getElementById('fee-rate');
             const shippingPresetSelect = document.getElementById('shipping-preset');
             const shippingCostInput = document.getElementById('shipping-cost');
@@ -837,6 +828,11 @@
                 critGoMarginInput.value = settings.goMargin;
                 critPendingProfitInput.value = settings.pendingProfit;
                 feeRateInput.value = settings.feeRate;
+                const validPresets = ['160', '215', '230', '455', '770', '870', '1070', '1200', '1450', '1700', '1900', 'custom'];
+                if (!validPresets.includes(String(settings.shippingPreset))) {
+                    settings.shippingPreset = '215';
+                    settings.shippingCost = 215;
+                }
                 shippingPresetSelect.value = settings.shippingPreset;
                 shippingCostInput.value = settings.shippingCost;
                 packingCostInput.value = settings.packingCost ?? 50;
@@ -1518,8 +1514,6 @@
                 sellPriceInput.value = '';
                 memoInput.value = '';
                 addAsPurchasedCheckbox.checked = false;
-                baseBuyPrice = null;
-                baseBuyNoteEl.classList.add('hidden');
                 scanResultBanner.classList.add('hidden');
                 updateCalculatorUI();
                 showToast('入力をリセットしました', '🔄');
@@ -1530,12 +1524,7 @@
             });
 
             // Calculator Input Listeners
-            buyPriceInput.addEventListener('input', () => {
-                const val = Number(buyPriceInput.value);
-                baseBuyPrice = Number.isFinite(val) && val > 0 ? val : null;
-                baseBuyNoteEl.classList.add('hidden');
-                updateCalculatorUI();
-            });
+            buyPriceInput.addEventListener('input', updateCalculatorUI);
 
             sellPriceInput.addEventListener('input', updateCalculatorUI);
 
@@ -1554,28 +1543,6 @@
             storeInput.addEventListener('input', () => {
                 settings.lastStore = storeInput.value.trim();
                 saveSettings();
-            });
-
-            document.querySelectorAll('.quick-buy-calc-btn').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const currentBuy = Number(buyPriceInput.value) || 0;
-                    if (baseBuyPrice === null) {
-                        if (currentBuy <= 0) {
-                            showToast('先に仕入れ値を入力してください', '⚠️');
-                            return;
-                        }
-                        baseBuyPrice = currentBuy;
-                    }
-                    const mult = Number(btn.getAttribute('data-buy-mult')) || 1;
-                    buyPriceInput.value = Math.round(baseBuyPrice * mult);
-                    if (mult === 1) {
-                        baseBuyNoteEl.classList.add('hidden');
-                    } else {
-                        baseBuyNoteEl.textContent = `元値 ${formatYen(baseBuyPrice)} から計算中（「元値」ボタンで戻せます）`;
-                        baseBuyNoteEl.classList.remove('hidden');
-                    }
-                    updateCalculatorUI();
-                });
             });
 
             shippingPresetSelect.addEventListener('change', () => {
