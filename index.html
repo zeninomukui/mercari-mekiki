@@ -577,6 +577,21 @@
                 </div>
             </div>
 
+            <!-- Decluttering (断捨離) Profit Card (items with buy === 0 and sell > 0) -->
+            <div class="bg-violet-50 border border-violet-200 rounded-xl p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="text-violet-800 font-bold flex items-center gap-1.5">
+                        <span>🧹</span>
+                        断捨離の利益（仕入れ値 ¥0）
+                    </span>
+                    <span id="declutter-count" class="text-[11px] font-bold text-violet-600 bg-white border border-violet-200 px-2 py-0.5 rounded-full">0件</span>
+                </div>
+                <div class="flex items-end justify-between">
+                    <p id="declutter-current-profit" class="text-xl font-black text-violet-700">¥0</p>
+                    <p class="text-[10px] text-violet-600 font-semibold">※せどり予算・見込み利益とは別集計</p>
+                </div>
+            </div>
+
             <!-- CSV Export Filter & Actions -->
             <div class="space-y-2">
                 <label for="csv-purchased-only" class="flex items-center gap-2 text-xs text-slate-600 font-semibold cursor-pointer select-none px-1">
@@ -720,6 +735,8 @@
             const goalPercentEl = document.getElementById('goal-percent');
             const goalRemainingEl = document.getElementById('goal-remaining');
             const goalProgressBar = document.getElementById('goal-progress-bar');
+            const declutterCountEl = document.getElementById('declutter-count');
+            const declutterCurrentProfitEl = document.getElementById('declutter-current-profit');
 
             const csvPurchasedOnlyCheckbox = document.getElementById('csv-purchased-only');
             const exportCsvBtn = document.getElementById('export-csv-btn');
@@ -1007,13 +1024,31 @@
                 }
 
                 const goal = Math.max(1, Number(settings.dailyGoal) || 10000);
-                // Sum profits of CURRENT MONTH's items marked as purchased (仕入済) or judged GO
+                // Sum profits of CURRENT MONTH's sedori items (buy > 0) marked as purchased (仕入済) or judged GO
                 const activeProfit = historyItems.reduce((sum, item) => {
-                    if (isInCurrentMonth(item) && (item.purchased || item.judgmentKey === 'GO')) {
+                    const isDeclutter = (Number(item.buy) || 0) === 0 && (Number(item.sell) || 0) > 0;
+                    if (!isDeclutter && isInCurrentMonth(item) && (item.purchased || item.judgmentKey === 'GO')) {
                         return sum + (Number(item.profit) || 0);
                     }
                     return sum;
                 }, 0);
+
+                // Sum profits & count of CURRENT MONTH's decluttering (断捨離) items (buy === 0 && sell > 0)
+                let declutterProfit = 0;
+                let declutterCount = 0;
+                historyItems.forEach((item) => {
+                    const isDeclutter = (Number(item.buy) || 0) === 0 && (Number(item.sell) || 0) > 0;
+                    if (isDeclutter && isInCurrentMonth(item)) {
+                        declutterProfit += (Number(item.profit) || 0);
+                        declutterCount += 1;
+                    }
+                });
+                if (declutterCurrentProfitEl) {
+                    declutterCurrentProfitEl.textContent = formatYen(declutterProfit);
+                }
+                if (declutterCountEl) {
+                    declutterCountEl.textContent = `${declutterCount}件`;
+                }
 
                 const pct = Math.max(0, Math.min(100, (activeProfit / goal) * 100));
                 const remaining = Math.max(0, goal - activeProfit);
@@ -1058,6 +1093,7 @@
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-1.5 flex-wrap mb-1">
                                         <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${badgeStyle}">${escapeHtml(item.judgmentLabel)}</span>
+                                        ${((Number(item.buy) || 0) === 0 && (Number(item.sell) || 0) > 0) ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-violet-100 text-violet-700">断捨離</span>' : ''}
                                         <span class="text-[10px] text-slate-400">${escapeHtml(item.date)}</span>
                                     </div>
                                     ${(() => {
